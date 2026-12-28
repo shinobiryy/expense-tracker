@@ -1,0 +1,36 @@
+# Expense Tracker
+
+Open it on a phone or PC: https://shinobiryy.github.io/expense-tracker/
+
+Tap **Add expense** and answer one question at a time: what it was, how much, category, how you paid, and an optional picture. The date and time are added for you. Expenses are saved on the device first, then sent to your own Google Sheet, so it also works offline.
+
+## Connect your Google Sheet
+
+Do this once, on a PC. It takes a few minutes.
+
+1. Open your Google Sheet. Choose **Extensions > Apps Script**.
+2. Delete the code shown there. Paste in everything from [`google/Code.gs`](google/Code.gs).
+3. Near the top, replace `CHANGE-ME` with your own passcode, at least 8 characters. Keep the quote marks. Press **Ctrl+S**.
+4. Click **Deploy > New deployment**. Click the gear and choose **Web app**.
+5. Set **Execute as** to **Me** and **Who has access** to **Anyone**. Click **Deploy**.
+6. Click **Authorize access** and choose your account. Google warns that it has not verified the app, because it is your own script. Click **Advanced**, then **Go to (project name)**, then **Allow**.
+7. Copy the **Web app URL**. It ends with `/exec`.
+8. In the Expense Tracker, open **Settings**, paste the link, type your passcode, and tap **Connect**.
+
+"Anyone" means the app can reach the script without a Google login. The script still refuses every request without your passcode, and your sheet stays private.
+
+### Your other devices
+
+On the connected device, open **Settings > Copy link for another device** and send the link to yourself. It contains your passcode, so do not share it. On an iPhone, add the app to the Home Screen first, open it from there, and paste the link in **Settings**.
+
+## Good to know
+
+- Expenses go to a tab named **Expenses**. Pictures go to a private Drive folder named **Expense Tracker Photos**.
+- To correct or delete an expense, change its row in the sheet. The app shows it at the next sync. Keep the columns in their order.
+- Categories and modes of payment that you type are offered as buttons next time.
+- Until an expense is synced, it exists only on that device. Do not clear the browser data before then.
+- After changing the script, use **Deploy > Manage deployments > Edit > New version**, so the link stays the same.
+
+## Change the app
+
+There is no build step. Push to `main` and GitHub Pages updates in a minute or two. Run the tests with `node --test`. Never commit a passcode or the web app link: this repository is public.
