@@ -51,6 +51,9 @@ function showSyncStatus() {
   const waiting = expenses.filter(t => t.waiting).length;
   const text = !connection() ? 'Saved on this device' : syncing ? 'Syncing…' : syncError ? 'Not synced' : waiting ? `${waiting} waiting to sync` : 'Synced with Google Sheets';
   document.querySelectorAll('[data-sync]').forEach(el => { if (el.textContent !== text) el.textContent = text; });
+  // On the phone's home screen, speak up only when something is not in the sheet yet.
+  const quiet = view.querySelector('.today [data-sync]');
+  if (quiet) quiet.hidden = text.startsWith('Synced') || text.startsWith('Syncing');
 }
 
 /** A list of expenses. `dated` shows the day in each row, for lists that are not grouped by day. */
@@ -186,7 +189,7 @@ function render() {
   document.body.classList.toggle('no-add', page === 'settings' || page === 'connect');
   setMenu(moved || asking ? false : menuOpen);
   const green = !asking && !wide.matches && !!view.querySelector('.today');
-  themes.forEach(([meta, color]) => { meta.content = green ? '#0c3b2a' : color; });
+  themes.forEach(([meta, color]) => { meta.content = green ? '#114d39' : color; });
   showSyncStatus();
   if (moved) {
     const beside = wide.matches && page === 't' && /^\/(t\/|transactions)/.test(lastRoute || '');
