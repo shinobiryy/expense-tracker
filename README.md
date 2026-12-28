@@ -41,6 +41,7 @@ On the connected device, open **Settings > Copy link for another device** and se
 - Swipe an expense to the left to edit or delete it, or open it and use the buttons there. You can also change its row in the sheet. Keep the columns in their order.
 - An expense that someone else paid is red until you open it and tap **Mark as settled**. You can set the date and time and add a picture as proof. It counts in your spending from the day of the expense.
 - Deleting an expense also moves its pictures to the Drive trash.
+- **Budgets and limits** in the menu sets a budget for the month from the 14th to the 13th. What is left of it is shared equally over the remaining days, so money you did not spend yesterday is added to them. The home screen shows what is left for today.
 - **Categories** and **Modes of payment** in the menu add or delete the buttons you choose from. Ones that you type while adding an expense are offered next time too.
 - Until an expense is synced, it exists only on that device. Do not clear the browser data before then.
 - After changing the script, use **Deploy > Manage deployments > Edit > New version**, so the link stays the same.

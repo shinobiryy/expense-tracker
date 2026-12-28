@@ -86,12 +86,17 @@ const lower = s => s.trim().toLowerCase();
 export function applyOps(lists, ops) {
   const out = {};
   for (const f of ['category', 'payment']) out[f] = { added: [...lists?.[f]?.added || []], removed: [...lists?.[f]?.removed || []] };
+  let budget = { ...lists?.budget };
   for (const { field, name, add } of ops) {
+    if (field === 'budget') { budget[name] = add; continue; }
     const l = out[field], key = lower(name);
     l.added = l.added.filter(n => lower(n) !== key);
     l.removed = l.removed.filter(n => n !== key);
     if (add) l.added.push(name.trim()); else l.removed.push(key);
   }
+  // Budgets by the first day of their month. Three years back is plenty.
+  budget = Object.entries(budget).sort().slice(-36);
+  if (budget.length) out.budget = Object.fromEntries(budget);
   return out;
 }
 
@@ -209,6 +214,32 @@ export function ticks(max) {
   if (!(max > 0)) return [0];
   const rough = max / 4, unit = 10 ** Math.floor(Math.log10(rough)), step = [1, 2, 2.5, 5, 10].find(s => s * unit >= rough) * unit;
   return Array.from({ length: Math.ceil(max / step - 1e-9) + 1 }, (_, i) => i * step);
+}
+
+// ---------- Budget ----------
+
+export const BUDGET_DAY = 14;
+
+/** The budget month that holds `date`: from the 14th up to and including the 13th. `end` is not included. */
+export function budgetMonth(date) {
+  const d = toDate(date), m = d.getMonth() - (d.getDate() < BUDGET_DAY ? 1 : 0);
+  return { start: dateOf(new Date(d.getFullYear(), m, BUDGET_DAY)), end: dateOf(new Date(d.getFullYear(), m + 1, BUDGET_DAY)) };
+}
+
+export function budgetSpan(date) {
+  const { start, end } = budgetMonth(date), d = toDate(start), last = toDate(plus(end, -1)), o = { month: 'short', day: 'numeric' };
+  return `${fmt(d, { ...o, ...(d.getFullYear() !== last.getFullYear() && { year: 'numeric' }) })} – ${fmt(last, { ...o, year: 'numeric' })}`;
+}
+
+/** What may be spent today: what is left of the month, shared equally over the days left, today included.
+    So anything not spent yesterday is spread over the remaining days, and overspending is too.
+    A budget continues in later months until it is changed. Null when there is none. */
+export function budgetToday(budgets, list, date) {
+  const { start, end } = budgetMonth(date), key = Object.keys(budgets || {}).filter(k => k <= start).sort().at(-1), amount = budgets?.[key];
+  if (!amount) return null;
+  const cents = n => Math.round(n * 100), month = cents(sum(within(list, { start, end }))), today = cents(sum(list.filter(t => t.date === date)));
+  const days = Math.round((toDate(end) - toDate(date)) / 864e5), open = cents(amount) - (month - today), daily = Math.max(0, Math.floor(open / days));
+  return { amount, days, daily: daily / 100, today: today / 100, left: (daily - today) / 100, spent: month / 100, monthLeft: (open - today) / 100, used: daily ? Math.min(1, today / daily) : 1 };
 }
 
 export const search = (list, q) => {

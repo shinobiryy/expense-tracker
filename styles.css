@@ -243,6 +243,28 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
 .items .icon { width: 20px; height: 20px; }
 .manage > .small { margin: 16px 4px; }
 
+/* Budget: what is left for today, above a bar that fills up */
+.budget { display: block; color: inherit; font-size: 15px; }
+.budget b { font-size: 19px; letter-spacing: -.01em; }
+.budget small { font-size: 14px; }
+.budget .between { align-items: baseline; flex-wrap: wrap; gap: 0 12px; margin: 0; }
+.meter { display: block; height: 8px; margin-top: 8px; border-radius: 4px; overflow: hidden; background: var(--fill); }
+.meter i { display: block; height: 100%; border-radius: 4px; background: var(--bar); }
+.budget.over b { color: var(--bad); }
+.budget.over .meter i { background: var(--bad); }
+.budget.none { color: var(--green); font-weight: 600; }
+.today .budget { margin: 10px 0 8px; padding: 4px 0; }
+.today .budget small, .today .budget.none { color: #cbe2d7; }
+.today .meter { background: rgb(255 255 255 / .18); }
+.today .meter i { background: linear-gradient(90deg, #8ff0c1, #e9fff4); }
+.today .budget.over b { color: #ffc4bb; }
+.today .budget.over .meter i { background: #ff9c8f; }
+.budget-page label { display: block; margin: 0 4px 8px; font-weight: 600; }
+.budget-page h2 { margin: 18px 4px 4px; }
+.budget-page .lines { background: none; padding: 0 4px; margin: 0; }
+.budget-page dd.bad { color: var(--bad); }
+.budget-card { margin-bottom: 20px; }
+
 /* On a phone, lists sit directly on the page: only thin lines, no boxes. */
 @media (max-width: 959px) {
   html { background: var(--bg); }

@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import { call, changeList, connection, lists, setConnection, sync } from './sync.js';
 import {
-  CATEGORIES, KINDS, PAYMENTS, PEOPLE, byOther, isOwed, choices, connectLink, dateOf, esc, groupByDate, monthTotal, newestFirst, parseAmount, period, periodName, peso,
+  CATEGORIES, budgetMonth, budgetSpan, budgetToday, KINDS, PAYMENTS, PEOPLE, byOther, isOwed, choices, connectLink, dateOf, esc, groupByDate, monthTotal, newestFirst, parseAmount, period, periodName, peso,
   readConnectLink, search, shift, showDate, showTime, sum, timeOf, typeAmount, validUrl, money, privacy, weekSpan, within,
 } from './logic.js';
 import { roll } from './roll.js';
@@ -83,12 +83,37 @@ function rows(list, dated, current) {
     <span class="much"><b>${money(t.amount)}</b><small>${t.waiting ? 'Waiting to sync' : dated ? esc([showDate(t.date), showTime(t.time)].filter(Boolean).join(', ')) : showTime(t.time)}</small></span></a></li>`).join('')}</ul>`;
 }
 
+/** How much may still be spent today, with a bar that fills up. Tapping it opens the budget. */
+function budgetBar(counted) {
+  const b = budgetToday(lists().budget, counted, today);
+  if (!b) return '<a class="budget none" href="#/budget">Set a monthly budget</a>';
+  const over = b.left < 0;
+  return `<a class="budget${over ? ' over' : ''}" href="#/budget"><span class="between"><span><b data-roll="left${today}">${money(Math.abs(b.left))}</b> ${over ? 'over today’s budget' : 'left today'}</span><small>of ${money(b.daily)}</small></span>
+    <span class="meter"><i data-width="${privacy.on ? 0 : Math.round(b.used * 1000) / 10}"></i></span></a>`;
+}
+
+const monthDay = date => new Date(`${date}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+function budgetPage() {
+  const b = budgetToday(lists().budget, expenses, today), { start, end } = budgetMonth(today), last = shift('day', end, -1);
+  const line = (name, value, bad) => `<div><dt>${name}</dt><dd${bad ? ' class="bad"' : ''}>${value}</dd></div>`;
+  return `<header class="page-head">${menuButton}<h1>Budgets and limits</h1></header><section class="manage budget-page">
+    <form data-form="budget"><label for="budget-amount">Budget for ${budgetSpan(today)}</label>
+    <div class="add-item"><input id="budget-amount" name="v" data-amount inputmode="decimal" autocomplete="off" placeholder="₱0.00" value="${b ? (privacy.on ? '' : typeAmount(String(b.amount)).text) : ''}"><button class="main">Save</button></div>
+    <p class="error" role="alert"></p></form>
+    ${b ? `<h2>Today</h2><dl class="lines">${line('Budget for today', money(b.daily))}${line('Spent today', money(b.today))}${b.left < 0 ? line('Over by', money(-b.left), true) : line('Left for today', money(b.left))}</dl>
+    <h2>This budget month</h2><dl class="lines">${line('Budget', money(b.amount))}${line(`Spent since ${monthDay(start)}`, money(b.spent))}${b.monthLeft < 0 ? line('Over by', money(-b.monthLeft), true) : line('Left', money(b.monthLeft))}${line('Days left, with today', b.days)}</dl>` : ''}
+    <p class="muted small">Each budget month runs from the 14th to the 13th. What is left of it is shared equally over the days until ${monthDay(last)}. Whatever you don’t spend today is added to the days that remain, and if you spend more, those days get less. The same budget continues every month until you change it.</p>
+    ${b ? '<button class="plain" data-act="no-budget">Remove budget</button>' : ''}</section>`;
+}
+
 function home() {
   const counted = expenses.filter(t => !held.has(t.id));
-  if (wide.matches) return dashboard(counted, shown, syncNote(), rows, eyeButton());
+  if (wide.matches) return dashboard(counted, shown, `${syncNote()}<section class="card budget-card">${budgetBar(counted)}</section>`, rows, eyeButton());
   const list = newestFirst(expenses), now = list.filter(t => t.date === today), earlier = list.filter(t => t.date !== today).slice(0, 5);
   return `<section class="today">${menuButton}
     <div class="label"><h1>Spent today</h1>${eyeButton()}<p class="small sync" data-sync></p></div><p class="huge${privacy.on ? ' stars' : ''}" data-fit="${peso(monthTotal(counted, today))}" data-roll="today${today}">${money(monthTotal(counted, today))}</p>
+    ${budgetBar(counted)}
     <div class="also"><a href="#/transactions/week"><span>This week</span><b data-roll="week${today}">${money(sum(within(counted, period('week', today))))}</b></a>
     <a href="#/transactions/month"><span>This month</span><b data-roll="month${today}">${money(monthTotal(counted, today.slice(0, 7)))}</b></a></div></section>
     ${syncNote()}
@@ -233,7 +258,7 @@ function holdThenRoll() {
     holdTimer = null;
     // Somewhere else by now? Then it waits for the next visit to the home screen.
     if ((location.hash.slice(1) || '/') !== '/' || document.hidden) return;
-    if (!privacy.on && !calm.matches) rolling = { at: performance.now(), from: new Map([...view.querySelectorAll('[data-roll]')].map(el => [el.dataset.roll, el.textContent])) };
+    if (!privacy.on && !calm.matches) rolling = { at: performance.now(), from: new Map([...view.querySelectorAll('[data-roll]')].map(el => [el.dataset.roll, el.textContent])), bar: view.querySelector('.budget i')?.style.width };
     held.clear();
     render();
   }, 500);
@@ -243,6 +268,8 @@ function holdThenRoll() {
 function playRoll() {
   if (!rolling || privacy.on) return;
   let left = 0;
+  const bar = view.querySelector('.budget i');
+  if (bar && rolling.bar) bar.animate([{ width: rolling.bar }, { width: bar.style.width }], { duration: 1600, easing: 'cubic-bezier(.2, .7, .2, 1)' }).currentTime = performance.now() - rolling.at;
   for (const el of view.querySelectorAll('[data-roll]')) if (rolling.from.has(el.dataset.roll)) left = Math.max(left, roll(el, rolling.from.get(el.dataset.roll), performance.now() - rolling.at));
   if (!left) rolling = null;
 }
@@ -295,16 +322,16 @@ function render() {
     stopCamera();
     if (page === 'transactions') filter.kind = KINDS.includes(arg) ? arg : '';
     const id = page === 't' ? decodeURIComponent(arg || '') : '';
-    const fresh = paint(page === 'transactions' || (id && wide.matches) ? transactions(id) : id ? detail(id) : page === 'settings' ? settings() : MANAGE[page] ? manage(MANAGE[page]) : page === 'connect' ? settings(`#${route}`) : home());
+    const fresh = paint(page === 'transactions' || (id && wide.matches) ? transactions(id) : id ? detail(id) : page === 'settings' ? settings() : page === 'budget' ? budgetPage() : MANAGE[page] ? manage(MANAGE[page]) : page === 'connect' ? settings(`#${route}`) : home());
     if (fresh || moved) { renderId++; if (id) { loadPhoto(id, renderId); loadPhoto(id, renderId, '#proof', true); } }
-    const at = { transactions: `#/transactions${filter.kind && `/${filter.kind}`}`, settings: '#/settings', connect: '#/settings', categories: '#/categories', payments: '#/payments' }[page === 't' ? 'transactions' : page] || '#/';
+    const at = { transactions: `#/transactions${filter.kind && `/${filter.kind}`}`, settings: '#/settings', connect: '#/settings', categories: '#/categories', payments: '#/payments', budget: '#/budget' }[page === 't' ? 'transactions' : page] || '#/';
     document.querySelectorAll('#nav a').forEach(a => a.getAttribute('href') === at ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   }
   sheet.hidden = !asking;
   if (route === '/') holdThenRoll();
   if (!asking) sheet.innerHTML = '';
   document.body.classList.toggle('asking', asking);
-  document.body.classList.toggle('no-add', page === 'settings' || page === 'connect' || page === 't' || !!MANAGE[page]);
+  document.body.classList.toggle('no-add', page === 'settings' || page === 'connect' || page === 't' || page === 'budget' || !!MANAGE[page]);
   setMenu(moved || asking ? false : menuOpen);
   colorEdge();
   showSyncStatus();
@@ -411,7 +438,9 @@ async function loadPhoto(id, current, into = '#photo', proof = false) {
 /** Redraws only screens that show stored data, so typing is never interrupted. */
 async function refresh() {
   expenses = (await db.all()).filter(t => t.waiting !== 'delete');
-  if (/^#?\/?(transactions(\/\w+)?|t\/.*|categories|payments)?$/.test(location.hash) || (location.hash === '#/settings' && connection())) render();
+  const typing = $('#budget-amount');
+  if (typing && typing.value !== typing.defaultValue) return showSyncStatus();
+  if (/^#?\/?(transactions(\/\w+)?|t\/.*|categories|payments|budget)?$/.test(location.hash) || (location.hash === '#/settings' && connection())) render();
   else showSyncStatus();
 }
 
@@ -626,6 +655,11 @@ const actions = {
     const timer = setTimeout(runSync, HOLD);
     toast(`${name} deleted`, () => { clearTimeout(timer); changeList(field, name, true); render(); runSync(); });
   },
+  'no-budget'() {
+    const { start } = budgetMonth(today), before = budgetToday(lists().budget, expenses, today)?.amount;
+    changeList('budget', start, 0); render(); runSync();
+    toast('Budget removed', () => { changeList('budget', start, before); render(); runSync(); });
+  },
   list() { visited ? history.back() : go('#/transactions'); },
   menu() { setMenu(true); },
   privacy() { privacy.on = !privacy.on; localStorage.setItem('expense-private', privacy.on ? '1' : '0'); rolling = null; render(); },
@@ -697,6 +731,14 @@ document.addEventListener('submit', async e => {
   const form = e.target, error = form.querySelector('.error');
   if (form.dataset.form === 'edit') return saveEdit(form);
   if (form.dataset.form === 'settle') return saveSettlement(form);
+  if (form.dataset.form === 'budget') {
+    const amount = parseAmount(form.v.value);
+    if (!amount) { error.textContent = 'Enter an amount, like 20,000.'; return form.v.focus(); }
+    changeList('budget', budgetMonth(today).start, amount);
+    form.v.blur(); painted = ''; render();
+    toast('Budget saved');
+    return runSync();
+  }
   if (form.dataset.form === 'list') {
     const { field } = form.parentNode.dataset, name = form.v.value.trim(), problem = form.parentNode.querySelector('.error');
     const taken = name && optionsOf(field).find(o => o.toLowerCase() === name.toLowerCase());

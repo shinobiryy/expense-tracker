@@ -59,3 +59,25 @@ test('choices can be added and removed', () => {
 test('who still has to be paid back', () => {
   assert.deepEqual([{}, { paidBy: 'me' }, { paidBy: 'Nicole' }, { paidBy: 'Nicole', settledDate: '2026-12-29' }].map(l.isOwed), [false, false, true, false]);
 });
+test('budget months run from the 14th to the 13th', () => {
+  assert.deepEqual(l.budgetMonth('2026-12-14'), { start: '2026-12-14', end: '2027-01-14' });
+  assert.deepEqual(l.budgetMonth('2027-01-13'), { start: '2026-12-14', end: '2027-01-14' });
+  assert.deepEqual(l.budgetMonth('2027-03-13'), { start: '2027-02-14', end: '2027-03-14' });
+  assert.equal(l.budgetSpan('2026-12-29'), 'Dec 14, 2026 – Jan 13, 2027');
+});
+test('the budget is shared over the days left, and leftovers move to them', () => {
+  const b = { '2026-12-14': 3100 }, e = (date, amount) => ({ date, amount }), at = (list, date) => { const { daily, left, days } = l.budgetToday(b, list, date); return [daily, left, days]; };
+  assert.deepEqual(at([], '2026-12-14'), [100, 100, 31]);
+  assert.deepEqual(at([e('2026-12-14', 40)], '2026-12-14'), [100, 60, 31]); // Today's own spending does not change today's budget.
+  assert.deepEqual(at([e('2026-12-14', 40)], '2026-12-15'), [102, 102, 30]); // 60 left over: 2 more for each of 30 days.
+  assert.deepEqual(at([e('2026-12-14', 400)], '2026-12-15'), [90, 90, 30]); // 300 too much: 10 less each day.
+  assert.deepEqual(at([e('2026-12-13', 999), e('2026-12-20', 3000)], '2027-01-13'), [100, 100, 1]);
+  assert.deepEqual(at([e('2026-12-20', 4000), e('2026-12-21', 50)], '2026-12-21'), [0, -50, 24]);
+  assert.equal(l.budgetToday(b, [], '2027-02-20').amount, 3100); // Continues.
+  assert.equal(l.budgetToday(b, [], '2026-12-13'), null);
+  assert.equal(l.budgetToday({ ...b, '2027-01-14': 0 }, [], '2027-02-20'), null);
+});
+test('budgets travel with the lists', () => {
+  const one = l.applyOps({}, [{ field: 'budget', name: '2026-12-14', add: 500 }]);
+  assert.deepEqual(l.applyOps(one, [{ field: 'category', name: 'Pets', add: true }]).budget, { '2026-12-14': 500 });
+});
