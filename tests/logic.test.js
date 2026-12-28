@@ -56,3 +56,6 @@ test('choices can be added and removed', () => {
   c = l.applyOps(c, [{ field: 'category', name: 'food', add: true }, { field: 'category', name: 'PETS', add: false }]);
   assert.deepEqual(l.choices(['Food', 'Car'], [{ category: 'Pets' }], 'category', c.category), ['Food', 'Car']);
 });
+test('who still has to be paid back', () => {
+  assert.deepEqual([{}, { paidBy: 'me' }, { paidBy: 'Nicole' }, { paidBy: 'Nicole', settledDate: '2026-12-29' }].map(l.isOwed), [false, false, true, false]);
+});

@@ -2,6 +2,12 @@
 export const CATEGORIES = ['Food', 'Bills', 'Motor', 'Car'];
 export const PAYMENTS = ['GCash', 'Cash', 'BPI', 'EastWest CC', 'UnionBank CC', 'Salmon', 'Atome'];
 
+export const PEOPLE = ['Me', 'Nicole'];
+
+/** Paid by someone else, and still to be paid back. An expense without a name was paid by me. */
+export const byOther = t => !!t.paidBy?.trim() && t.paidBy.trim().toLowerCase() !== 'me';
+export const isOwed = t => byOther(t) && !t.settledDate;
+
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 /** "₱1,250.50" -> 1250.5, or null when it is not a positive amount. */
@@ -207,5 +213,5 @@ export function ticks(max) {
 
 export const search = (list, q) => {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  return list.filter(t => { const s = `${t.name} ${t.category} ${t.payment}`.toLowerCase(); return words.every(w => s.includes(w)); });
+  return list.filter(t => { const s = `${t.name} ${t.category} ${t.payment} ${byOther(t) ? `${t.paidBy} ${isOwed(t) ? 'unsettled' : 'settled'}` : ''}`.toLowerCase(); return words.every(w => s.includes(w)); });
 };

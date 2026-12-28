@@ -1,10 +1,12 @@
 // Talks to the Apps Script inside the user's own Google Sheet.
 import * as db from './db.js';
-import { applyOps, time24 } from './logic.js';
+import { applyOps, byOther, time24 } from './logic.js';
 
 const KEY = 'expense-connection';
 export const connection = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 export const setConnection = c => c ? localStorage.setItem(KEY, JSON.stringify(c)) : localStorage.removeItem(KEY);
+
+const older = () => Object.assign(new Error('The script in your sheet is an older version.'), { outdated: true });
 
 export async function call(action, data = {}, c = connection()) {
   let res;
@@ -16,7 +18,7 @@ export async function call(action, data = {}, c = connection()) {
   }
   let out;
   try { out = JSON.parse(await res.text()); } catch { throw new Error('Google sent an unexpected answer. Check the web app link.'); }
-  if (out.error === 'Unknown action.') throw Object.assign(new Error('The script in your sheet is an older version.'), { outdated: true });
+  if (out.error === 'Unknown action.') throw older();
   if (!out.ok) throw new Error(out.error || 'Google Sheets reported a problem.');
   return out;
 }
@@ -39,8 +41,14 @@ async function send(t) {
   if (t.waiting === 'delete') { await call('delete', { id: t.id }); return db.remove(t.id); }
   const { waiting, order, rev, ...expense } = t;
   const photo = t.hasPhoto && (waiting === true || t.photoEdit === 'new') ? await db.getPhoto(t.id) : null;
-  const { photoUrl, missing } = await call(waiting === true ? 'add' : 'update', { expense, photo });
-  return missing ? db.remove(t.id) : db.settle(t, photoUrl);
+  const proof = t.hasProof && (waiting === true || t.proofEdit === 'new') ? await db.getPhoto(db.proofOf(t.id)) : null;
+  Object.assign(expense, { paidBy: t.paidBy || 'Me', settledDate: t.settledDate || '', settledTime: t.settledTime || '' });
+  const out = await call(waiting === true ? 'add' : 'update', { expense, photo, proof });
+  if (out.missing) return db.remove(t.id);
+  // Scripts before version 3 do not know who paid. Keep that here until the script is updated.
+  const partly = !(out.version >= 3) && byOther(t);
+  await db.settle(t, out, partly);
+  if (partly) throw older();
 }
 
 let running = null, again = false;
@@ -57,7 +65,7 @@ export function sync(changed) {
       // A deletion is held for a moment, so it can be undone.
       for (const t of (await db.all()).filter(t => t.waiting && !(t.hold > Date.now()))) { await attempt(() => send(t)); await changed(); }
       const { rows, lists } = await call('list');
-      await db.replaceSent(rows.map((r, i) => ({ ...r, amount: Number(r.amount) || 0, time: time24(r.time), hasPhoto: !!r.photoUrl, order: i })));
+      await db.replaceSent(rows.map((r, i) => ({ ...r, amount: Number(r.amount) || 0, time: time24(r.time), hasPhoto: !!r.photoUrl, settledTime: time24(r.settledTime), hasProof: !!r.proofUrl, order: i })));
       await attempt(() => syncLists(lists));
       await changed();
     } while (again);

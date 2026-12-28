@@ -8,20 +8,20 @@ export function fakeGoogle(passcode = 'test-pass-1', source = new URL('../google
   const range = (r, c, n, w) => ({
     setValues(v) { v.forEach((row, i) => row.forEach((x, j) => { (state.rows[r - 1 + i] ||= [])[c - 1 + j] = clean(x); })); return this; },
     setFontWeight() { return this; }, setNumberFormats() { return this; },
-    getValues: () => state.rows.slice(r - 1, r - 1 + n).map(x => x.slice(c - 1, c - 1 + w)),
+    getValues: () => state.rows.slice(r - 1, r - 1 + n).map(x => Array.from({ length: w }, (_, j) => x[c - 1 + j] ?? '')),
     getDisplayValues() {
       return this.getValues().map(x => x.map((v, i) => {
-        const m = c + i === 2 && /^(\d\d):(\d\d)$/.exec(v);
+        const m = (c + i === 2 || c + i === 11) && /^(\d\d):(\d\d)$/.exec(v);
         return m ? `${m[1] % 12 || 12}:${m[2]} ${m[1] < 12 ? 'am' : 'pm'}` : String(v ?? '');
       }));
     },
   });
-  const sheet = { getLastRow: () => state.rows.length, setName(n) { state.name = n; return this; }, getRange: range, setFrozenRows() {}, hideColumns() {}, appendRow: r => state.rows.push(r.map(clean)), deleteRow: n => state.rows.splice(n - 1, 1) };
+  const sheet = { getLastRow: () => state.rows.length, setName(n) { state.name = n; return this; }, getRange: range, setFrozenRows() {}, hideColumns() {}, showColumns() {}, getMaxColumns: () => 26, insertColumnsAfter(at, n) { for (const r of state.rows) { while (r.length < at) r.push(''); r.splice(at, 0, ...Array(n).fill('')); } }, appendRow: r => state.rows.push(r.map(clean)), deleteRow: n => state.rows.splice(n - 1, 1) };
   const blob = (bytes, type, name) => ({ getBytes: () => bytes, getContentType: () => type, name });
   const folder = { createFile(b) { const id = 'file' + files.size; files.set(id, b); return { getUrl: () => `https://drive.google.com/file/d/${id}/view` }; } };
   const ctx = {
     SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: n => state.name === n ? sheet : null, getSheets: () => [sheet], insertSheet: () => sheet }), flush() {} },
-    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    LockService: { getScriptLock: () => ({ hasLock: () => false, waitLock() {}, releaseLock() {} }) },
     DriveApp: { getFoldersByName: () => ({ hasNext: () => true, next: () => folder }), getFileById: id => ({ getBlob: () => files.get(id), getParents: () => ({ hasNext: () => true, next: () => ({ getName: () => 'Expense Tracker Photos' }) }), setTrashed: () => state.trashed.push(id) }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => state.props[k] ?? null, setProperty: (k, v) => { state.props[k] = v; } }) },
     Utilities: { newBlob: blob, base64Decode: s => Buffer.from(s, 'base64'), base64Encode: b => b.toString('base64'), getUuid: () => crypto.randomUUID() },

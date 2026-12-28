@@ -18,7 +18,7 @@ test('adds once, lists, and returns the picture', () => {
   assert.equal(send(g, { action: 'add', expense, photo }).photoUrl, first.photoUrl);
   assert.equal(g.state.rows.length, 2);
   assert.equal(g.state.files.size, 1);
-  assert.deepEqual(send(g, { action: 'list' }).rows, [{ ...expense, time: '2:05 pm', photoUrl: first.photoUrl }]);
+  assert.deepEqual(send(g, { action: 'list' }).rows, [{ ...expense, time: '2:05 pm', photoUrl: first.photoUrl, paidBy: '', settledDate: '', settledTime: '', proofUrl: '' }]);
   assert.equal(send(g, { action: 'photo', id: 'a1' }).photo, photo);
 });
 test('rejects an incomplete expense', () => {
@@ -55,4 +55,21 @@ test('keeps the lists', () => {
   const g = fakeGoogle(), lists = { category: { added: ['Pets'], removed: [] } };
   assert.deepEqual(send(g, { action: 'list' }).lists, {});
   send(g, { action: 'lists', lists }); assert.deepEqual(send(g, { action: 'list' }).lists, lists);
+});
+test('keeps who paid, when it was settled and the proof', () => {
+  const g = fakeGoogle(), photo = 'data:image/jpeg;base64,/9j/', get = () => send(g, { action: 'list' }).rows[0];
+  send(g, { action: 'add', expense: { ...expense, paidBy: 'Nicole' }, photo });
+  assert.deepEqual([get().paidBy, get().settledDate], ['Nicole', '']);
+  const { proofUrl, photoUrl } = send(g, { action: 'update', expense: { ...expense, paidBy: 'Nicole', settledDate: '2026-12-30', settledTime: '16:20', proofEdit: 'new' }, proof: 'data:image/jpeg;base64,/9j/4A==' });
+  assert.deepEqual([get().settledDate, get().settledTime, get().proofUrl, get().photoUrl], ['2026-12-30', '4:20 pm', proofUrl, photoUrl]);
+  assert.equal(send(g, { action: 'photo', id: 'a1', which: 'proof' }).photo, 'data:image/jpeg;base64,/9j/4A==');
+  send(g, { action: 'delete', id: 'a1' }); assert.equal(g.state.trashed.length, 2);
+});
+test('a sheet from an earlier version gets the new columns once, and own notes on the right survive', () => {
+  const g = fakeGoogle();
+  g.state.name = 'Expenses';
+  g.state.rows.push(['Date', 'Time', 'Expense', 'Amount', 'Category', 'Paid with', 'Photo', 'ID', 'My notes'], ['2026-12-28', '14:05', 'Lunch', 5, 'Food', 'Cash', '', 'x1', 'hello']);
+  const row = send(g, { action: 'list' }).rows[0]; send(g, { action: 'list' });
+  assert.deepEqual([row.id, row.name, row.paidBy], ['x1', 'Lunch', '']);
+  assert.deepEqual(g.state.rows[0].slice(7), ['ID', 'Paid by', 'Settled date', 'Settled time', 'Proof', 'My notes']); assert.equal(g.state.rows[1][12], 'hello');
 });

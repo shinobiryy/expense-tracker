@@ -39,7 +39,8 @@ On the connected device, open **Settings > Copy link for another device** and se
 
 - Expenses go to a tab named **Expenses**. Pictures go to a private Drive folder named **Expense Tracker Photos**.
 - Swipe an expense to the left to edit or delete it, or open it and use the buttons there. You can also change its row in the sheet. Keep the columns in their order.
-- Deleting an expense also moves its picture to the Drive trash.
+- An expense that someone else paid is red until you open it and tap **Mark as settled**. You can set the date and time and add a picture as proof. It counts in your spending from the day of the expense.
+- Deleting an expense also moves its pictures to the Drive trash.
 - **Categories** and **Modes of payment** in the menu add or delete the buttons you choose from. Ones that you type while adding an expense are offered next time too.
 - Until an expense is synced, it exists only on that device. Do not clear the browser data before then.
 - After changing the script, use **Deploy > Manage deployments > Edit > New version**, so the link stays the same.

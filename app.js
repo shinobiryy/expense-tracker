@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import { call, changeList, connection, lists, setConnection, sync } from './sync.js';
 import {
-  CATEGORIES, KINDS, PAYMENTS, choices, connectLink, dateOf, esc, groupByDate, monthTotal, newestFirst, parseAmount, period, periodName, peso,
+  CATEGORIES, KINDS, PAYMENTS, PEOPLE, byOther, isOwed, choices, connectLink, dateOf, esc, groupByDate, monthTotal, newestFirst, parseAmount, period, periodName, peso,
   readConnectLink, search, shift, showDate, showTime, sum, timeOf, typeAmount, validUrl, money, privacy, weekSpan, within,
 } from './logic.js';
 import { roll } from './roll.js';
@@ -27,11 +27,12 @@ const STEPS = [
   { field: 'amount', ask: 'How much was it?', type: 'amount' },
   { field: 'category', ask: 'What category?', type: 'pick', options: () => optionsOf('category'), hint: 'Type a category' },
   { field: 'payment', ask: 'How did you pay?', type: 'pick', options: () => optionsOf('payment'), hint: 'Type a mode of payment' },
+  { field: 'paidBy', ask: 'Who paid?', type: 'pick', options: () => optionsOf('paidBy'), hint: 'Type a name' },
   { field: 'photo', ask: 'Add a picture?', type: 'photo' },
 ];
 
 // Drawn at once, inside the tap, so that phones open the keyboard for the next question.
-const optionsOf = field => choices(field === 'category' ? CATEGORIES : PAYMENTS, expenses, field, lists()[field]);
+const optionsOf = field => choices({ category: CATEGORIES, payment: PAYMENTS, paidBy: PEOPLE }[field], expenses, field, lists()[field]);
 const go = hash => { history.pushState(null, '', hash); render(); };
 const replace = hash => { history.replaceState(null, '', hash); render(); };
 function toast(text, undo) {
@@ -59,7 +60,7 @@ const themes = [...document.querySelectorAll('meta[name=theme-color]')].map(m =>
 function syncNote() {
   const waiting = expenses.filter(t => t.waiting).length;
   if (!connection()) return `<a class="note" href="#/settings"><span><b>Connect Google Sheets</b>Expenses are saved only on this device for now.</span>${icon('right')}</a>`;
-  if (outdated) return `<a class="note" href="https://github.com/shinobiryy/expense-tracker#update-the-script" target="_blank" rel="noopener"><span><b>Update the script in your sheet</b>Your edits, deletions and lists are kept on this device until you do. Tap to see how.</span>${icon('right')}</a>`;
+  if (outdated) return `<a class="note" href="https://github.com/shinobiryy/expense-tracker#update-the-script" target="_blank" rel="noopener"><span><b>Update the script in your sheet</b>Some of your changes are kept only on this device until you do. Tap to see how.</span>${icon('right')}</a>`;
   if (syncError) return `<button class="note bad" data-act="sync"><span><b>Not synced${waiting ? `, ${waiting} waiting` : ''}</b>${esc(syncError)} Tap to try again.</span></button>`;
   return '';
 }
@@ -75,8 +76,8 @@ function showSyncStatus() {
 
 /** A list of expenses. `dated` shows the day in each row, for lists that are not grouped by day. */
 function rows(list, dated, current) {
-  return `<ul class="rows">${list.map(t => `<li data-id="${esc(t.id)}"><div class="acts"><button data-act="edit">${icon('edit')}Edit</button><button class="danger" data-act="delete">${icon('trash')}Delete</button></div><a draggable="false" id="t-${esc(t.id)}" href="#/t/${encodeURIComponent(t.id)}" ${t.id === current ? 'aria-current="true"' : ''}><span class="tile">${iconFor(t.category)}</span>
-    <span class="what"><b>${esc(t.name)}</b><small>${esc([t.category, t.payment].filter(Boolean).join(' · '))}</small></span>
+  return `<ul class="rows">${list.map(t => `<li data-id="${esc(t.id)}" ${isOwed(t) ? 'class="owed"' : ''}><div class="acts"><button data-act="edit">${icon('edit')}Edit</button><button class="danger" data-act="delete">${icon('trash')}Delete</button></div><a draggable="false" id="t-${esc(t.id)}" href="#/t/${encodeURIComponent(t.id)}" ${t.id === current ? 'aria-current="true"' : ''}><span class="tile">${iconFor(t.category)}</span>
+    <span class="what"><b>${esc(t.name)}</b><small>${esc([t.category, t.payment].filter(Boolean).join(' · '))}</small>${byOther(t) ? `<small class="by">${esc(t.paidBy)} paid, ${isOwed(t) ? 'not settled' : 'settled'}</small>` : ''}</span>
     <span class="much"><b>${money(t.amount)}</b><small>${t.waiting ? 'Waiting to sync' : dated ? esc([showDate(t.date), showTime(t.time)].filter(Boolean).join(', ')) : showTime(t.time)}</small></span></a></li>`).join('')}</ul>`;
 }
 
@@ -101,7 +102,7 @@ function step(n) {
       <div class="picks"><button data-act="camera"><span class="tile">${icon('camera')}</span>${draft.photo ? 'Retake' : 'Use camera'}</button>
       <button data-act="choose"><span class="tile">${icon('image')}</span>Choose picture</button></div>
       <input type="file" accept="image/*" data-file id="choose-file" hidden><input type="file" accept="image/*" capture="environment" data-file id="native-camera" hidden>
-      <dl class="lines"><div><dt>Expense</dt><dd>${esc(draft.name)}</dd></div><div><dt>Amount</dt><dd>${peso(draft.amount)}</dd></div><div><dt>Category</dt><dd>${esc(draft.category)}</dd></div><div><dt>Paid with</dt><dd>${esc(draft.payment)}</dd></div></dl>
+      <dl class="lines"><div><dt>Expense</dt><dd>${esc(draft.name)}</dd></div><div><dt>Amount</dt><dd>${peso(draft.amount)}</dd></div><div><dt>Category</dt><dd>${esc(draft.category)}</dd></div><div><dt>Paid with</dt><dd>${esc(draft.payment)}</dd></div><div><dt>Paid by</dt><dd>${esc(draft.paidBy)}</dd></div></dl>
       <button class="main" data-act="save">${draft.photo ? 'Save expense' : 'Save without a picture'}</button>`;
   } else if (s.type === 'pick') {
     const options = s.options(), typed = value && !options.includes(value);
@@ -146,12 +147,35 @@ function transactions(current) {
 function detail(id) {
   const t = expenses.find(t => t.id === id), back = wide.matches ? '' : `<div class="top"><button class="round" data-act="list" aria-label="Back to transactions">${icon('left')}</button></div>`;
   if (!t) return `${back}<p class="blank muted">This expense is no longer in your sheet.</p>`;
-  const lines = [['Date', showDate(t.date, undefined, true)], ['Time', showTime(t.time)], ['Category', t.category], ['Paid with', t.payment],
+  const lines = [['Date', showDate(t.date, undefined, true)], ['Time', showTime(t.time)], ['Category', t.category], ['Paid with', t.payment], ['Paid by', t.paidBy || 'Me'],
+    ...(byOther(t) ? isOwed(t) ? [['Settled', 'Not yet']] : [['Settled date', showDate(t.settledDate, undefined, true)], ['Settled time', showTime(t.settledTime)]] : []),
     ['Google Sheets', t.waiting ? 'Waiting to sync' : 'Saved']];
-  return `${back}<article class="detail"><span class="tile large">${iconFor(t.category)}</span><h1>${esc(t.name)}</h1><p class="hero">${money(t.amount)}</p>
+  return `${back}<article class="detail${isOwed(t) ? ' owed' : ''}"><span class="tile large">${iconFor(t.category)}</span><h1>${esc(t.name)}</h1><p class="hero">${money(t.amount)}</p>
     <dl class="lines">${lines.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v || 'Not set')}</dd></div>`).join('')}</dl>
-    <div class="buttons" data-id="${esc(t.id)}"><button class="soft" data-act="edit">${icon('edit')}Edit</button><button class="soft danger" data-act="delete">${icon('trash')}Delete</button></div>
-    ${t.hasPhoto ? '<div id="photo" class="photo"><p class="muted">Loading picture…</p></div>' : ''}</article>`;
+    ${isOwed(t) ? `<div data-id="${esc(t.id)}"><button class="main" data-act="settle">${icon('check')}Mark as settled</button></div>` : ''}
+    <div class="buttons" data-id="${esc(t.id)}">${byOther(t) && !isOwed(t) ? `<button class="soft" data-act="settle">${icon('check')}${t.hasProof ? 'Edit settlement' : 'Add proof'}</button>` : ''}<button class="soft" data-act="edit">${icon('edit')}Edit</button><button class="soft danger" data-act="delete">${icon('trash')}Delete</button></div>
+    ${byOther(t) && t.settledDate && t.hasProof ? '<h2>Proof of settlement</h2><div id="proof" class="photo"><p class="muted">Loading picture…</p></div>' : ''}
+    ${t.hasPhoto ? `${t.hasProof ? '<h2>Expense picture</h2>' : ''}<div id="photo" class="photo"><p class="muted">Loading picture…</p></div>` : ''}</article>`;
+}
+
+/** Take, choose or remove one picture. Used for the expense itself and for the proof of a settlement. */
+function pictureField(d) {
+  const any = (d.hasPhoto && !d.photoEdit) || d.photo;
+  return `<div class="picture">${any ? `<div id="edit-photo" class="photo">${d.photo ? `<img src="${esc(d.photo)}" alt="Your picture">` : '<p class="muted">Loading picture…</p>'}</div>` : ''}
+    <div class="buttons"><button type="button" class="soft" data-act="camera">${icon('camera')}${any ? 'Retake' : 'Camera'}</button><button type="button" class="soft" data-act="choose">${icon('image')}Choose picture</button>${any ? '<button type="button" class="plain" data-act="no-photo">Remove picture</button>' : ''}</div></div>
+    <input type="file" accept="image/*" data-file id="choose-file" hidden><input type="file" accept="image/*" capture="environment" data-file id="native-camera" hidden>`;
+}
+
+/** Marks what someone else paid as paid back, with the date, the time and a picture as proof. */
+function settleForm(t) {
+  const d = draft;
+  return `<div class="panel"><div class="top"><button class="round" data-act="cancel" aria-label="Cancel">${icon('close')}</button><h1 id="ask">Settle with ${esc(t.paidBy)}</h1><span class="round ghost"></span></div>
+    <form data-form="settle" class="edit"><div class="center"><p class="hero">${peso(t.amount)}</p><p class="muted">${esc(t.name)}</p></div>
+    <div class="two"><label>Date settled<input type="date" name="date" value="${esc(d.date)}"></label><label>Time settled<input type="time" name="time" value="${esc(d.time)}"></label></div>
+    <h2 class="proof-title">Proof of settlement</h2><p class="muted small">Optional. You can also add it later.</p>
+    ${pictureField(d)}
+    <p class="error" role="alert"></p><button class="main">${t.settledDate ? 'Save changes' : 'Mark as settled'}</button>
+    ${t.settledDate ? '<button type="button" class="plain wide" data-act="unsettle">Mark as not settled</button>' : ''}</form></div>`;
 }
 
 /** All fields of one expense on one page. Typing is kept in the draft, so a new picture does not lose it. */
@@ -162,15 +186,12 @@ function editor() {
     return `<label>${label}<select name="${field}">${value ? '' : '<option value="">Not set</option>'}${options.map(o => `<option ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('')}<option value="${OTHER}">Others…</option></select></label>
       <input name="${field}Other" aria-label="Other ${label.toLowerCase()}" placeholder="Type it here" maxlength="60" autocomplete="off" hidden>`;
   };
-  const kept = d.hasPhoto && !d.photoEdit, any = kept || d.photo;
   return `<div class="panel"><div class="top"><button class="round" data-act="cancel" aria-label="Cancel">${icon('close')}</button><h1 id="ask">Edit expense</h1><span class="round ghost"></span></div>
     <form data-form="edit" class="edit"><label class="amount"><span aria-hidden="true">₱</span><input name="amount" aria-label="Amount" value="${esc(d.amount)}" autocomplete="off" inputmode="decimal" data-amount placeholder="0"></label>
     <label>Expense<input name="name" value="${esc(d.name)}" maxlength="120" autocomplete="off"></label>
-    ${pick('category', 'Category')}${pick('payment', 'Mode of payment')}
+    ${pick('category', 'Category')}${pick('payment', 'Mode of payment')}${pick('paidBy', 'Who paid')}
     <div class="two"><label>Date<input type="date" name="date" value="${esc(d.date)}"></label><label>Time<input type="time" name="time" value="${esc(d.time)}"></label></div>
-    <div class="picture">${any ? `<div id="edit-photo" class="photo">${d.photo ? `<img src="${esc(d.photo)}" alt="Your picture">` : '<p class="muted">Loading picture…</p>'}</div>` : ''}
-    <div class="buttons"><button type="button" class="soft" data-act="camera">${icon('camera')}${any ? 'Retake' : 'Camera'}</button><button type="button" class="soft" data-act="choose">${icon('image')}Choose picture</button>${any ? '<button type="button" class="plain" data-act="no-photo">Remove picture</button>' : ''}</div></div>
-    <input type="file" accept="image/*" data-file id="choose-file" hidden><input type="file" accept="image/*" capture="environment" data-file id="native-camera" hidden>
+    ${pictureField(d)}
     <p class="error" role="alert"></p><button class="main">Save changes</button></form></div>`;
 }
 
@@ -203,7 +224,7 @@ function settings(link) {
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-/** Two seconds after the home screen is back, the new amount is counted and the totals roll. */
+/** Half a second after the home screen is back, the new amount is counted and the totals roll. */
 function holdThenRoll() {
   if (!held.size || holdTimer) return;
   holdTimer = setTimeout(() => {
@@ -213,7 +234,7 @@ function holdThenRoll() {
     if (!privacy.on && !calm.matches) rolling = { at: performance.now(), from: new Map([...view.querySelectorAll('[data-roll]')].map(el => [el.dataset.roll, el.textContent])) };
     held.clear();
     render();
-  }, 2000);
+  }, 500);
 }
 
 /** Also called when the page is redrawn halfway, for example by a sync: the numbers continue where they were. */
@@ -247,16 +268,17 @@ function paint(html) {
 
 function render() {
   const before = lastRoute, at0 = scroller().scrollTop;
-  const route = location.hash.slice(1) || '/', [, page, arg] = route.split('/'), moved = route !== lastRoute, asking = page === 'add' || page === 'edit';
-  if (page === 'edit') {
+  const route = location.hash.slice(1) || '/', [, page, arg] = route.split('/'), moved = route !== lastRoute, asking = page === 'add' || page === 'edit' || page === 'settle';
+  if (page === 'edit' || page === 'settle') {
     const id = decodeURIComponent(arg || ''), t = expenses.find(t => t.id === id);
-    if (!t) return replace('#/');
-    if (draft?.editing !== id) draft = { editing: id, name: t.name, amount: typeAmount(t.amount ? String(t.amount) : '').text, category: t.category, payment: t.payment, date: t.date, time: t.time, hasPhoto: t.hasPhoto };
+    if (!t || (page === 'settle' && !byOther(t))) return replace('#/');
+    if (draft?.editing !== id || draft.page !== page) draft = page === 'settle' ? { editing: id, page, date: t.settledDate || dateOf(new Date()), time: t.settledDate ? t.settledTime : timeOf(new Date()), hasPhoto: t.hasProof }
+      : { page, paidBy: t.paidBy || 'Me', editing: id, name: t.name, amount: typeAmount(t.amount ? String(t.amount) : '').text, category: t.category, payment: t.payment, date: t.date, time: t.time, hasPhoto: t.hasPhoto };
     renderId++;
     stopCamera();
-    sheet.innerHTML = editor();
+    sheet.innerHTML = page === 'settle' ? settleForm(t) : editor();
     fitAmount();
-    if (t.hasPhoto && !draft.photoEdit) loadPhoto(id, renderId, '#edit-photo');
+    if (draft.hasPhoto && !draft.photoEdit) loadPhoto(id, renderId, '#edit-photo', page === 'settle');
   } else if (asking) {
     const n = Number(arg);
     if (!draft || !STEPS[n]) return replace('#/');
@@ -272,7 +294,7 @@ function render() {
     if (page === 'transactions') filter.kind = KINDS.includes(arg) ? arg : '';
     const id = page === 't' ? decodeURIComponent(arg || '') : '';
     const fresh = paint(page === 'transactions' || (id && wide.matches) ? transactions(id) : id ? detail(id) : page === 'settings' ? settings() : MANAGE[page] ? manage(MANAGE[page]) : page === 'connect' ? settings(`#${route}`) : home());
-    if (fresh || moved) { renderId++; if (id) loadPhoto(id, renderId); }
+    if (fresh || moved) { renderId++; if (id) { loadPhoto(id, renderId); loadPhoto(id, renderId, '#proof', true); } }
     const at = { transactions: `#/transactions${filter.kind && `/${filter.kind}`}`, settings: '#/settings', connect: '#/settings', categories: '#/categories', payments: '#/payments' }[page === 't' ? 'transactions' : page] || '#/';
     document.querySelectorAll('#nav a').forEach(a => a.getAttribute('href') === at ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   }
@@ -286,11 +308,11 @@ function render() {
   themes.forEach(([meta, color]) => { meta.content = green ? '#17694f' : color; });
   document.documentElement.classList.toggle('green', green);
   showSyncStatus();
-  if (moved && before !== null && !/^\/(add|edit)/.test(before)) places.set(before, at0);
+  if (moved && before !== null && !/^\/(add|edit|settle)/.test(before)) places.set(before, at0);
   if (moved) {
     const beside = wide.matches && page === 't' && /^\/(t\/|transactions)/.test(lastRoute || '');
     if (asking) { sheet.scrollTop = 0; (sheet.querySelector('[autofocus]') || sheet).focus(); }
-    else if (!beside) { if (!/^\/(add|edit)/.test(lastRoute || '')) scroller().scrollTop = /^\/t\//.test(before) ? places.get(route) || 0 : 0; if (!view.contains(document.activeElement)) view.focus({ preventScroll: true }); }
+    else if (!beside) { if (!/^\/(add|edit|settle)/.test(lastRoute || '')) scroller().scrollTop = /^\/t\//.test(before) ? places.get(route) || 0 : 0; if (!view.contains(document.activeElement)) view.focus({ preventScroll: true }); }
   }
   if (moved && lastRoute !== null) visited = true;
   lastRoute = route;
@@ -362,14 +384,15 @@ function fitAmount() {
   i.parentNode.classList.toggle('long', i.value.length > 9);
 }
 
-async function loadPhoto(id, current, into = '#photo') {
+async function loadPhoto(id, current, into = '#photo', proof = false) {
   const t = expenses.find(t => t.id === id);
-  if (!t?.hasPhoto) return;
+  if (!(proof ? t?.hasProof : t?.hasPhoto)) return;
+  const key = proof ? db.proofOf(id) : id;
   let html;
   try {
-    let data = await db.getPhoto(id);
-    if (!data) { data = (await call('photo', { id })).photo; await db.putPhoto(id, data); }
-    html = `<img src="${esc(data)}" alt="Picture of ${esc(t.name)}">`;
+    let data = await db.getPhoto(key);
+    if (!data) { data = (await call('photo', { id, which: proof ? 'proof' : 'photo' })).photo; await db.putPhoto(key, data); }
+    html = `<img src="${esc(data)}" alt="${proof ? 'Proof of settlement for' : 'Picture of'} ${esc(t.name)}">`;
   } catch (e) { html = `<p class="error">The picture could not be loaded. ${esc(e.message)}</p>`; }
   if (current === renderId && $(into)) $(into).innerHTML = html;
 }
@@ -426,8 +449,9 @@ function leaveEditor() {
 }
 
 function readEditor(form) {
-  for (const f of ['amount', 'name', 'date', 'time']) draft[f] = form[f].value;
-  for (const f of ['category', 'payment']) {
+  for (const f of ['amount', 'name', 'date', 'time']) if (form[f]) draft[f] = form[f].value;
+  for (const f of ['category', 'payment', 'paidBy']) {
+    if (!form[f]) continue;
     const other = form[`${f}Other`], typing = form[f].value === OTHER;
     if (typing && other.hidden) { other.hidden = false; other.focus(); } else if (!typing) other.hidden = true;
     draft[f] = typing ? other.value.trim() : form[f].value;
@@ -436,18 +460,37 @@ function readEditor(form) {
 
 async function saveEdit(form) {
   readEditor(form);
-  const { editing: id, photo, photoEdit, amount, hasPhoto, ...rest } = draft, error = form.querySelector('.error'), value = parseAmount(amount);
+  const { editing: id, page, photo, photoEdit, amount, hasPhoto, ...rest } = draft, error = form.querySelector('.error'), value = parseAmount(amount);
   rest.name = rest.name.trim();
   const problem = !value ? ['amount', 'Enter an amount, like 150 or 99.50.'] : !rest.name ? ['name', 'Type what the expense was.'] : !/^\d{4}-\d\d-\d\d$/.test(rest.date) ? ['date', 'Choose a date.']
-    : ['category', 'payment'].map(f => form[f].value === OTHER && !rest[f] && [`${f}Other`, `Type the ${f === 'category' ? 'category' : 'mode of payment'}.`]).find(Boolean);
+    : ['category', 'payment', 'paidBy'].map(f => form[f].value === OTHER && !rest[f] && [`${f}Other`, { category: 'Type the category.', payment: 'Type the mode of payment.', paidBy: 'Type who paid.' }[f]]).find(Boolean);
   if (problem) { error.textContent = problem[1]; return form[problem[0]].focus(); }
   const now = (await db.all()).find(t => t.id === id && t.waiting !== 'delete');
   if (!now) { toast('This expense is no longer in your sheet.'); return leaveEditor(); }
   for (const f of ['category', 'payment']) if (rest[f]) { rest[f] = spelled(f, rest[f]); remember(f, rest[f]); }
+  rest.paidBy = spelled('paidBy', rest.paidBy || 'Me');
+  // Paid by me after all: there is nothing to settle.
+  if (!byOther(rest)) Object.assign(rest, { settledDate: '', settledTime: '', ...(now.hasProof && { hasProof: false, proofEdit: 'removed' }) });
   try {
     await db.update({ ...now, ...rest, amount: value, hasPhoto: photoEdit ? photoEdit === 'new' : now.hasPhoto, ...(photoEdit && { photoEdit }), rev: crypto.randomUUID(), waiting: now.waiting || 'edit' }, photo);
   } catch { return toast('Could not save on this device. Check that it has free space.'); }
   toast('Changes saved');
+  await refresh();
+  leaveEditor();
+  runSync();
+}
+
+async function saveSettlement(form, settled = true) {
+  if (form) readEditor(form);
+  const { editing: id, date, time, photo, photoEdit } = draft;
+  if (settled && !/^\d{4}-\d\d-\d\d$/.test(date)) { form.querySelector('.error').textContent = 'Choose the date.'; return form.date.focus(); }
+  const now = (await db.all()).find(t => t.id === id && t.waiting !== 'delete');
+  if (!now) { toast('This expense is no longer in your sheet.'); return leaveEditor(); }
+  const proof = settled && photoEdit ? { hasProof: photoEdit === 'new', proofEdit: photoEdit } : {};
+  try {
+    await db.update({ ...now, settledDate: settled ? date : '', settledTime: settled ? time : '', ...proof, rev: crypto.randomUUID(), waiting: now.waiting || 'edit' }, null, settled ? photo : null);
+  } catch { return toast('Could not save on this device. Check that it has free space.'); }
+  toast(settled ? (now.settledDate ? 'Changes saved' : `Settled with ${now.paidBy}`) : 'Marked as not settled');
   await refresh();
   leaveEditor();
   runSync();
@@ -474,6 +517,7 @@ async function save(button) {
   button.disabled = true;
   const now = new Date(), { photo, photoEdit, ...fields } = draft;
   for (const f of ['category', 'payment']) { fields[f] = spelled(f, fields[f]); remember(f, fields[f]); }
+  fields.paidBy = spelled('paidBy', fields.paidBy);
   const id = crypto.randomUUID();
   held.add(id);
   try {
@@ -554,6 +598,12 @@ const actions = {
     closeRow();
     go(`#/edit/${encodeURIComponent(id)}`);
   },
+  settle(b) {
+    const { id } = b.closest('[data-id]').dataset;
+    if (id.startsWith('row-')) return toast('Update the script in your sheet first, then sync.');
+    go(`#/settle/${encodeURIComponent(id)}`);
+  },
+  unsettle() { saveSettlement(null, false); },
   delete(b) {
     const { id } = b.closest('[data-id]').dataset;
     if (id.startsWith('row-')) return toast('Update the script in your sheet first, then sync.');
@@ -637,6 +687,7 @@ document.addEventListener('submit', async e => {
   e.preventDefault();
   const form = e.target, error = form.querySelector('.error');
   if (form.dataset.form === 'edit') return saveEdit(form);
+  if (form.dataset.form === 'settle') return saveSettlement(form);
   if (form.dataset.form === 'list') {
     const { field } = form.parentNode.dataset, name = form.v.value.trim(), problem = form.parentNode.querySelector('.error');
     const taken = name && optionsOf(field).find(o => o.toLowerCase() === name.toLowerCase());
@@ -666,7 +717,7 @@ document.addEventListener('submit', async e => {
   } catch (err) { error.textContent = err.message; button.disabled = false; button.textContent = 'Connect'; }
 });
 
-for (const type of ['input', 'change']) sheet.addEventListener(type, e => { const f = e.target.closest('[data-form=edit]'); if (f && draft?.editing && !e.target.matches('[data-file]')) readEditor(f); });
+for (const type of ['input', 'change']) sheet.addEventListener(type, e => { const f = e.target.closest('[data-form=edit], [data-form=settle]'); if (f && draft?.editing && !e.target.matches('[data-file]')) readEditor(f); });
 addEventListener('hashchange', render);
 wide.addEventListener('change', render);
 addEventListener('online', runSync);
