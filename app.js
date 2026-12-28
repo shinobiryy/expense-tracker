@@ -283,7 +283,8 @@ function render() {
   document.body.classList.toggle('no-add', page === 'settings' || page === 'connect' || page === 't' || !!MANAGE[page]);
   setMenu(moved || asking ? false : menuOpen);
   const green = !asking && !wide.matches && !!view.querySelector('.today');
-  themes.forEach(([meta, color]) => { meta.content = green ? '#15604a' : color; });
+  themes.forEach(([meta, color]) => { meta.content = green ? '#17694f' : color; });
+  document.documentElement.classList.toggle('green', green);
   showSyncStatus();
   if (moved && before !== null && !/^\/(add|edit)/.test(before)) places.set(before, at0);
   if (moved) {
