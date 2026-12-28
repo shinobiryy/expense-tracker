@@ -2,7 +2,7 @@ import * as db from './db.js';
 import { call, connection, setConnection, sync } from './sync.js';
 import {
   CATEGORIES, PAYMENTS, choices, connectLink, dateOf, esc, groupByDate, monthTotal, parseAmount, peso,
-  readConnectLink, showDate, showTime, timeOf, validUrl,
+  readConnectLink, showDate, showTime, timeOf, typeAmount, validUrl,
 } from './logic.js';
 
 const view = document.querySelector('#view'), toastBox = document.querySelector('#toast');
@@ -45,7 +45,7 @@ function home() {
 }
 
 function step(n) {
-  const s = STEPS[n], value = draft[s.field] ?? '';
+  const s = STEPS[n], value = s.type === 'amount' ? typeAmount(String(draft.amount ?? '')).text : draft[s.field] ?? '';
   let body;
   if (s.type === 'photo') {
     body = `${draft.photo ? `<img class="preview" src="${esc(draft.photo)}" alt="Your picture">` : ''}
@@ -62,7 +62,7 @@ function step(n) {
       <form class="other" data-form="step" ${typed ? '' : 'hidden'}><input name="v" aria-label="${s.hint}" placeholder="${s.hint}" value="${typed ? esc(value) : ''}" maxlength="60" autocomplete="off"><button class="main">Next</button></form>`;
   } else {
     body = `<form data-form="step"><div class="field ${s.type}">${s.type === 'amount' ? '<span aria-hidden="true">₱</span>' : ''}
-      <input name="v" aria-label="${s.ask}" value="${esc(value)}" autocomplete="off" ${s.type === 'amount' ? 'inputmode="decimal" placeholder="0.00"' : `maxlength="120" placeholder="${s.hint}"`} autofocus></div>
+      <input name="v" aria-label="${s.ask}" value="${esc(value)}" autocomplete="off" ${s.type === 'amount' ? 'inputmode="decimal" data-amount placeholder="0.00"' : `maxlength="120" placeholder="${s.hint}"`} autofocus></div>
       <p class="error" role="alert"></p><button class="main">Next</button></form>`;
   }
   return `<div class="step"><div class="top"><button class="plain" data-act="back">Back</button><span class="muted">${n + 1} of ${STEPS.length}</span><button class="plain" data-act="cancel">Cancel</button></div>
@@ -256,6 +256,15 @@ document.addEventListener('click', e => {
   if (b.dataset.pick !== undefined) answer(b.dataset.pick); else actions[b.dataset.act](b);
 });
 document.addEventListener('change', e => { if (e.target.matches('[data-file]') && e.target.files[0]) usePicture(e.target.files[0]); });
+document.addEventListener('input', e => {
+  const i = e.target;
+  if (!i.matches('[data-amount]')) return;
+  const { text, caret } = typeAmount(i.value, i.selectionStart);
+  i.value = text;
+  i.setSelectionRange(caret, caret);
+});
+// iPhone Safari ignores the no-zoom setting of the page, so the pinch itself is refused.
+document.addEventListener('gesturestart', e => e.preventDefault());
 document.addEventListener('keydown', e => { if (e.key === 'Escape') stopCamera(); });
 
 document.addEventListener('submit', async e => {

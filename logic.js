@@ -12,6 +12,17 @@ export function parseAmount(text) {
   return n > 0 && n < 1e10 ? n : null;
 }
 
+/** Adds commas while an amount is typed, and says where the cursor belongs afterwards. */
+export function typeAmount(text, caret = text.length) {
+  const clean = s => s.replace(/[^\d.]/g, '').replace(/\./g, (dot, at, all) => all.indexOf('.') === at ? dot : '');
+  const raw = clean(text), [whole, cents] = raw.split('.');
+  const digits = whole.replace(/^0+(?=\d)/, ''), kept = digits.slice(0, 10);
+  const out = kept.replace(/\B(?=(\d{3})+$)/g, ',') + (cents === undefined ? '' : '.' + cents.slice(0, 2));
+  let left = Math.max(0, clean(text.slice(0, caret)).length - (whole.length - digits.length)), at = 0;
+  while (left > 0 && at < out.length) if (out[at++] !== ',') left--;
+  return { text: out, caret: at };
+}
+
 export const peso = n => '₱' + Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const two = n => String(n).padStart(2, '0');

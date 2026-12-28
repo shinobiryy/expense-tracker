@@ -24,3 +24,9 @@ test('connect link round trip, only for Apps Script', () => {
   assert.equal(l.readConnectLink(l.connectLink('https://x.io/', { ...c, url: 'https://evil.com/exec' })), null);
   assert.equal(l.readConnectLink('hello'), null);
 });
+test('commas appear while typing, and the cursor stays in place', () => {
+  for (const [t, out] of [['1', '1'], ['1250', '1,250'], ['1,2505', '12,505'], ['1234567.891', '1,234,567.89'], ['12.', '12.'], ['1.2.3', '1.23'], ['007', '7'], ['0.5', '0.5'], ['abc', ''], ['', '']]) assert.equal(l.typeAmount(t).text, out, t);
+  assert.deepEqual(l.typeAmount('19,234', 2), { text: '19,234', caret: 2 });
+  assert.deepEqual(l.typeAmount('1934', 2), { text: '1,934', caret: 3 });
+  assert.equal(l.typeAmount('0123', 4).caret, 3);
+});

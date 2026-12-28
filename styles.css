@@ -6,6 +6,9 @@
   :root { --bg: #101814; --paper: #19231d; --ink: #e9f0ea; --muted: #9fb0a4; --line: #2d3a32; --green: #6fd3a2; --on: #08281a; --soft: #26352c; --bad: #ffab94; --badbg: #3b2019; }
 }
 * { box-sizing: border-box; }
+/* Scrolling only: no pinch or double-tap zoom. */
+html, body, #camera { touch-action: pan-x pan-y; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
 main { max-width: 560px; min-height: 100dvh; margin: auto; padding: calc(28px + env(safe-area-inset-top)) 20px calc(100px + env(safe-area-inset-bottom)); outline: 0; }
