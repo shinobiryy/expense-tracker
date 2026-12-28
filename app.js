@@ -1,8 +1,8 @@
 import * as db from './db.js';
 import { call, connection, setConnection, sync } from './sync.js';
 import {
-  CATEGORIES, PAYMENTS, choices, connectLink, dateOf, esc, groupByDate, monthTotal, newestFirst, parseAmount, period, peso,
-  readConnectLink, search, shift, showDate, showTime, sum, timeOf, typeAmount, validUrl, within,
+  CATEGORIES, KINDS, PAYMENTS, choices, connectLink, dateOf, esc, groupByDate, monthTotal, newestFirst, parseAmount, period, periodName, peso,
+  readConnectLink, search, shift, showDate, showTime, sum, timeOf, typeAmount, validUrl, weekSpan, within,
 } from './logic.js';
 import { icon, iconFor } from './icons.js';
 import { dashboard, listen, place } from './dashboard.js';
@@ -10,7 +10,10 @@ import { dashboard, listen, place } from './dashboard.js';
 const $ = s => document.querySelector(s), view = $('#view'), sheet = $('#sheet'), toastBox = $('#toast');
 const wide = matchMedia('(min-width: 960px)');
 let expenses = [], draft = null, stream = null, syncError = '', syncing = false, lastRoute = null, renderId = 0, painted = '', query = '';
-const shown = { kind: 'month', date: dateOf(new Date()), table: false };
+let today = dateOf(new Date());
+// What the PC overview shows, and what the transactions list shows. An empty kind means everything.
+const shown = { kind: 'day', date: today, table: false }, filter = { kind: '', date: today };
+const menuButton = `<button class="round menu-button" data-act="menu" aria-label="Menu">${icon('menu')}</button>`;
 
 const STEPS = [
   { field: 'name', ask: 'What was the expense?', type: 'text', hint: 'Lunch at Jollibee' },
@@ -29,6 +32,10 @@ function toast(text) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => toastBox.classList.remove('on'), 3500);
 }
+
+let menuOpen = false, visited = false;
+const themes = [...document.querySelectorAll('meta[name=theme-color]')].map(m => [m, m.content]);
+
 
 // ---------- Screens ----------
 
@@ -55,14 +62,14 @@ function rows(list, dated, current) {
 
 function home() {
   if (wide.matches) return dashboard(expenses, shown, syncNote(), rows);
-  const now = new Date(), today = dateOf(now);
-  return `<header class="page-head"><h1>Expenses</h1><p class="muted small" data-sync></p></header>
-    <section class="account"><h2>Spent in ${now.toLocaleDateString('en-US', { month: 'long' })}</h2><p class="hero">${peso(monthTotal(expenses, today.slice(0, 7)))}</p>
-    <dl><div><dt>Today</dt><dd>${peso(monthTotal(expenses, today))}</dd></div><div><dt>This week</dt><dd>${peso(sum(within(expenses, period('week', today))))}</dd></div></dl>
-    <button data-act="start">${icon('plus')}Add expense</button></section>
+  const list = newestFirst(expenses), now = list.filter(t => t.date === today), earlier = list.filter(t => t.date !== today).slice(0, 5);
+  return `<section class="today"><div class="between">${menuButton}<p class="small" data-sync></p></div>
+    <h1>Spent today</h1><p class="huge" data-fit>${peso(sum(now))}</p>
+    <div class="also"><a href="#/transactions/week"><span>This week</span><b>${peso(sum(within(expenses, period('week', today))))}</b></a>
+    <a href="#/transactions/month"><span>This month</span><b>${peso(monthTotal(expenses, today.slice(0, 7)))}</b></a></div></section>
     ${syncNote()}
-    <section class="recent"><div class="between"><h2>Recent</h2>${expenses.length ? '<a href="#/transactions">See all</a>' : ''}</div>
-    ${expenses.length ? rows(newestFirst(expenses).slice(0, 5), true) : '<p class="card muted">Your latest expenses will show up here.</p>'}</section>`;
+    <section class="recent"><h2>Today</h2>${now.length ? rows(now) : '<p class="card muted">Nothing spent yet today.</p>'}</section>
+    ${earlier.length ? `<section class="recent"><div class="between"><h2>Earlier</h2><a href="#/transactions">See all</a></div>${rows(earlier, true)}</section>` : ''}`;
 }
 
 function step(n) {
@@ -93,13 +100,22 @@ function step(n) {
 }
 
 function listing(current) {
-  const groups = groupByDate(search(expenses, query));
-  if (!groups.length) return `<p class="card muted">${expenses.length ? 'Nothing matches your search.' : 'No expenses yet. The ones you add will be listed here.'}</p>`;
-  return groups.map(g => `<section class="day"><h2><span>${esc(showDate(g.date))}</span><span class="num">${peso(g.total)}</span></h2>${rows(g.items, false, current)}</section>`).join('');
+  const groups = groupByDate(search(filter.kind ? within(expenses, period(filter.kind, filter.date)) : expenses, query));
+  if (!groups.length) return `<p class="card muted">${query ? 'Nothing matches your search.' : expenses.length ? `Nothing was spent in this ${filter.kind || 'period'}.` : 'No expenses yet. The ones you add will be listed here.'}</p>`;
+  const total = `<div class="period-total"><p class="hero">${peso(sum(groups.flatMap(g => g.items)))}</p><p class="muted">${filter.kind === 'week' ? `${weekSpan(filter.date)}, ` : ''}${groups.reduce((n, g) => n + g.items.length, 0)} expense${groups.length === 1 && groups[0].items.length === 1 ? '' : 's'}</p></div>`;
+  return (filter.kind ? total : '') + groups.map(g => `<section class="day"><h2><span>${esc(showDate(g.date))}</span><span class="num">${peso(g.total)}</span></h2>${rows(g.items, false, current)}</section>`).join('');
+}
+
+function periodFilter() {
+  const { kind, date } = filter, range = kind && period(kind, date), later = kind && expenses.some(t => t.date >= range.end);
+  return `<div class="period"><div class="segments" role="group" aria-label="Show">${['', ...KINDS].map(k => `<a id="show-${k || 'all'}" href="#/transactions${k && `/${k}`}" ${k === kind ? 'aria-current="true"' : ''}>${k ? k[0].toUpperCase() + k.slice(1) : 'All'}</a>`).join('')}</div>
+    ${kind ? `<div class="stepper"><button id="tx-earlier" data-act="tx-shift" data-n="-1" aria-label="Previous ${kind}">${icon('left')}</button>
+    <label class="when">${icon('calendar')}<b>${range.start === today && kind === 'day' ? 'Today' : periodName(kind, date)}</b><input type="date" id="tx-date" aria-label="Go to date" value="${date}"></label>
+    <button id="tx-later" data-act="tx-shift" data-n="1" aria-label="Next ${kind}" ${range.end > today && !later ? 'disabled' : ''}>${icon('right')}</button></div>` : ''}</div>`;
 }
 
 function transactions(current) {
-  const list = `<header class="page-head"><h1>Transactions</h1></header>${syncNote()}
+  const list = `<header class="page-head">${menuButton}<h1>Transactions</h1></header>${syncNote()}${periodFilter()}
     ${expenses.length ? `<label class="search">${icon('search')}<input type="search" id="search" aria-label="Search transactions" placeholder="Search" value="${esc(query)}" autocomplete="off"></label>` : ''}
     <div id="list">${listing(current)}</div>`;
   if (!wide.matches) return list;
@@ -118,12 +134,12 @@ function detail(id) {
 
 function settings(link) {
   const c = connection(), from = link && readConnectLink(link);
-  if (c && !from) return `<header class="page-head"><h1>Settings</h1></header>${syncNote()}
+  if (c && !from) return `<header class="page-head">${menuButton}<h1>Settings</h1></header>${syncNote()}
     <section class="card form"><h2>Google Sheets</h2><p class="muted" data-sync></p>
     <div class="buttons"><button class="soft" data-act="sync">Sync now</button><button class="soft" data-act="copy">Copy link for another device</button></div>
     <p class="muted small">The link contains your passcode, so send it only to yourself. On an iPhone, paste it into the app you opened from the Home Screen.</p>
     <button class="plain" data-act="disconnect">Disconnect this device</button></section>`;
-  return `<header class="page-head"><h1>Connect Google Sheets</h1></header>
+  return `<header class="page-head">${menuButton}<h1>Connect Google Sheets</h1></header>
     <form class="card form" data-form="connect"><p>${from ? 'Connect this device to your sheet? Continue only if this link is your own.' : 'Do the one-time setup in your sheet first, then enter the two things from it here.'}</p>
     <label>Web app link, or the link copied from your other device<input name="url" value="${esc(from?.url)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
     <label>Passcode<input name="passcode" type="password" value="${esc(from?.passcode)}" autocomplete="off"></label>
@@ -157,24 +173,71 @@ function render() {
     fitAmount();
   } else {
     stopCamera();
+    if (page === 'transactions') filter.kind = KINDS.includes(arg) ? arg : '';
     const id = page === 't' ? decodeURIComponent(arg || '') : '';
     const fresh = paint(page === 'transactions' || (id && wide.matches) ? transactions(id) : id ? detail(id) : page === 'settings' ? settings() : page === 'connect' ? settings(`#${route}`) : home());
     if (fresh || moved) { renderId++; if (id) loadPhoto(id, renderId); }
-    const tab = { transactions: 1, t: 1, settings: 2, connect: 2 }[page] ?? 0;
-    document.querySelectorAll('#nav a').forEach((a, i) => i === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+    const at = { transactions: `#/transactions${filter.kind && `/${filter.kind}`}`, settings: '#/settings', connect: '#/settings' }[page === 't' ? 'transactions' : page] || '#/';
+    document.querySelectorAll('#nav a').forEach(a => a.getAttribute('href') === at ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   }
   sheet.hidden = !asking;
   if (!asking) sheet.innerHTML = '';
-  view.inert = $('#nav').inert = asking;
   document.body.classList.toggle('asking', asking);
+  document.body.classList.toggle('no-add', page === 'settings' || page === 'connect');
+  setMenu(moved || asking ? false : menuOpen);
+  const green = !asking && !wide.matches && !!view.querySelector('.today');
+  themes.forEach(([meta, color]) => { meta.content = green ? '#0c3b2a' : color; });
   showSyncStatus();
   if (moved) {
     const beside = wide.matches && page === 't' && /^\/(t\/|transactions)/.test(lastRoute || '');
     if (asking) { sheet.scrollTop = 0; (sheet.querySelector('[autofocus]') || sheet).focus(); }
-    else if (!beside) { if (!/^\/add/.test(lastRoute || '')) scrollTo(0, 0); view.focus({ preventScroll: true }); }
+    else if (!beside) { if (!/^\/add/.test(lastRoute || '')) scrollTo(0, 0); if (!view.contains(document.activeElement)) view.focus({ preventScroll: true }); }
   }
+  if (moved && lastRoute !== null) visited = true;
   lastRoute = route;
 }
+
+// ---------- Side menu on a phone ----------
+
+function setMenu(open) {
+  const nav = $('#nav'), had = nav.contains(document.activeElement);
+  menuOpen = open && !wide.matches;
+  const asking = !sheet.hidden;
+  nav.style.transform = $('#scrim').style.opacity = '';
+  document.body.classList.toggle('menu', menuOpen);
+  nav.inert = asking || (!wide.matches && !menuOpen);
+  view.inert = $('#add').inert = asking || menuOpen;
+  if (menuOpen) nav.querySelector('a').focus({ preventScroll: true });
+  else if (had && !wide.matches) (view.querySelector('.menu-button') || view).focus({ preventScroll: true });
+}
+
+// The menu follows the finger. A swipe may start anywhere, because phones use the very edge to go back.
+let swipe = null;
+document.addEventListener('touchstart', e => {
+  swipe = wide.matches || !sheet.hidden || e.touches.length > 1 || e.target.closest('input') ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY, from: menuOpen, at: e.timeStamp };
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!swipe) return;
+  const dx = e.touches[0].clientX - swipe.x, dy = e.touches[0].clientY - swipe.y, nav = $('#nav'), width = nav.offsetWidth;
+  if (!swipe.on) {
+    if (Math.hypot(dx, dy) < 10) return;
+    if (Math.abs(dx) < Math.abs(dy) * 1.2 || dx > 0 === swipe.from) { swipe = null; return; }
+    swipe.on = true;
+    document.body.classList.add('dragging');
+  }
+  swipe.dx = dx;
+  const shown = Math.max(0, Math.min(1, (swipe.from ? 1 : 0) + dx / width));
+  nav.style.transform = `translateX(${(shown - 1) * 100}%)`;
+  $('#scrim').style.opacity = shown;
+}, { passive: true });
+for (const type of ['touchend', 'touchcancel']) document.addEventListener(type, e => {
+  if (swipe?.on) {
+    document.body.classList.remove('dragging');
+    const far = Math.abs(swipe.dx) > $('#nav').offsetWidth * .35 || Math.abs(swipe.dx) / (e.timeStamp - swipe.at) > .4;
+    setMenu(type === 'touchend' && far ? swipe.dx > 0 : swipe.from);
+  }
+  swipe = null;
+});
 
 /** The amount grows from the middle, and gets smaller only when it is very long. */
 function fitAmount() {
@@ -201,8 +264,17 @@ async function loadPhoto(id, current) {
 /** Redraws only screens that show stored data, so typing is never interrupted. */
 async function refresh() {
   expenses = await db.all();
-  if (/^#?\/?(transactions|t\/.*)?$/.test(location.hash) || (location.hash === '#/settings' && connection())) render();
+  if (/^#?\/?(transactions(\/\w+)?|t\/.*)?$/.test(location.hash) || (location.hash === '#/settings' && connection())) render();
   else showSyncStatus();
+}
+
+/** After midnight, "today" moves on, also when the app was left open. */
+function newDay() {
+  const now = dateOf(new Date());
+  if (now === today) return;
+  for (const s of [shown, filter]) if (s.date === today) s.date = now;
+  today = now;
+  refresh();
 }
 
 async function runSync() {
@@ -292,12 +364,15 @@ const actions = {
   start() { draft = {}; go('#/add/0'); },
   back() { history.back(); },
   cancel() { draft = null; replace('#/'); },
-  list() { go('#/transactions'); },
+  list() { visited ? history.back() : go('#/transactions'); },
+  menu() { setMenu(true); },
+  'menu-close'() { setMenu(false); },
+  'tx-shift'(b) { filter.date = shift(filter.kind, filter.date, Number(b.dataset.n)); render(); },
   other(b) { const f = sheet.querySelector('.other'); f.hidden = false; b.setAttribute('aria-expanded', 'true'); f.v.focus(); },
   choose() { $('#choose-file').click(); },
   kind(b) { shown.kind = b.dataset.kind; render(); },
   shift(b) { shown.date = shift(shown.kind, shown.date, Number(b.dataset.n)); render(); },
-  today() { shown.date = dateOf(new Date()); render(); $('#earlier').focus(); },
+  today() { shown.date = today; render(); $('#earlier').focus(); },
   table() { shown.table = !shown.table; render(); },
   'open-column'(b) {
     if (!b.dataset.open) return;
@@ -319,17 +394,20 @@ const actions = {
 };
 
 document.addEventListener('click', e => {
+  // Links in the menu always start from today, and close it even when that page is already open.
+  if (e.target.closest('#nav a')) { filter.date = today; if (e.target.closest('#nav a').getAttribute('href') === location.hash) { setMenu(false); render(); } }
+  if (e.target.id === 'tx-date') try { e.target.showPicker(); } catch { /* The phone opens its own picker. */ }
   const b = e.target.closest('[data-act], [data-pick]');
   if (!b) return;
   if (b.dataset.pick !== undefined) answer(b.dataset.pick); else actions[b.dataset.act](b);
 });
 listen(view);
 document.addEventListener('change', e => {
-  if (e.target.id === 'jump') {
+  if (e.target.id === 'jump' || e.target.id === 'tx-date') {
     // Typing a date changes it piece by piece, so wait for a pause.
     clearTimeout(actions.timer);
-    const value = e.target.value;
-    if (value >= '2000') actions.timer = setTimeout(() => { shown.date = value; render(); }, 700);
+    const value = e.target.value, target = e.target.id === 'jump' ? shown : filter;
+    if (value >= '2000') actions.timer = setTimeout(() => { target.date = value; render(); }, 700);
   } else if (e.target.matches('[data-file]') && e.target.files[0]) usePicture(e.target.files[0]);
 });
 document.addEventListener('input', e => {
@@ -347,7 +425,7 @@ document.addEventListener('input', e => {
 });
 // iPhone Safari ignores the no-zoom setting of the page, so the pinch itself is refused.
 document.addEventListener('gesturestart', e => e.preventDefault());
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (stream) stopCamera(); else if (draft) actions.cancel(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (stream) stopCamera(); else if (menuOpen) setMenu(false); else if (draft) actions.cancel(); } });
 
 document.addEventListener('submit', async e => {
   e.preventDefault();
@@ -374,7 +452,8 @@ document.addEventListener('submit', async e => {
 addEventListener('hashchange', render);
 wide.addEventListener('change', render);
 addEventListener('online', runSync);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) runSync(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { newDay(); refresh(); runSync(); } });
+setInterval(newDay, 30000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
 try { expenses = await db.all(); } catch { toast('This browser is blocking storage, so expenses cannot be saved.'); }

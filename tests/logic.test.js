@@ -34,7 +34,7 @@ test('periods and stepping', () => {
   assert.deepEqual(l.period('week', '2026-12-30'), { start: '2026-12-27', end: '2027-01-03' });
   assert.deepEqual(l.period('month', '2026-12-30'), { start: '2026-12-01', end: '2027-01-01' });
   assert.equal(l.shift('month', '2026-03-31', -1), '2026-02-01'); assert.equal(l.shift('day', '2026-12-31', 1), '2027-01-01'); assert.equal(l.shift('year', '2026-05-05', -1), '2025-01-01');
-  assert.equal(l.periodName('week', '2026-12-30'), 'Dec 27, 2026 – Jan 2, 2027');
+  assert.equal(l.periodName('week', '2026-12-30'), 'Week ending Jan 2, 2027'); assert.equal(l.weekSpan('2026-12-30'), 'Dec 27, 2026 – Jan 2, 2027');
   assert.equal(l.daysSoFar('month', '2026-12-01', '2026-12-28'), 28); assert.equal(l.daysSoFar('month', '2026-11-05', '2026-12-28'), 30);
 });
 const some = [{ date: '2026-12-05', time: '09:30', amount: 100, category: 'Food' }, { date: '2026-12-05', time: '', amount: 5, category: 'food' }, { date: '2026-12-31', time: '10:00', amount: 50, category: 'Car' }, { date: '2026-11-20', time: '10:00', amount: 70, category: 'Car' }, { date: '2026-11-02', time: '10:00', amount: 30, category: 'Car' }, { date: 'odd', amount: 9 }];

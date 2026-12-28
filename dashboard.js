@@ -42,9 +42,11 @@ export function dashboard(all, { kind, date, table }, note, rows) {
     ${now ? '' : `<button class="soft" data-act="today">${kind === 'day' ? 'Today' : `This ${kind}`}</button>`}
     <label class="jump">Go to date<input type="date" id="jump" value="${now ? today : range.start}"></label></div>`;
   const head = `<header class="page-head"><h1>Overview</h1></header>${note}${filters}`;
-  if (!list.length) return `${head}<section class="card blank"><h2>No spending ${now ? (kind === 'day' ? 'today' : `this ${kind}`) : 'in this period'}</h2><p class="muted">Expenses you add will show up here.</p></section>`;
+  const title = !now ? 'Total spent' : kind === 'day' ? 'Spent today' : `Spent this ${kind}`;
+  const lead = `<div><h2 class="muted">${title}</h2><p class="hero">${peso(total)}</p><p class="muted">${comparison(kind, date, all, total)}</p></div>`;
+  if (!list.length) return `${head}<section class="card"><div class="summary">${lead}</div></section>`;
   return `${head}
-    <section class="card"><div class="summary"><div><h2 class="muted">Total spent</h2><p class="hero">${peso(total)}</p><p class="muted">${comparison(kind, date, all, total)}</p></div>
+    <section class="card"><div class="summary">${lead}
       <dl class="facts"><div><dt>Expenses</dt><dd>${list.length}</dd></div>
       ${kind === 'day' ? '' : `<div><dt>Daily average</dt><dd>${peso(total / daysSoFar(kind, date))}</dd></div>`}
       <div><dt>Largest</dt><dd>${peso(largest.amount)}</dd><dd class="muted small">${esc(largest.name)}</dd></div></dl></div>
@@ -60,6 +62,11 @@ export function dashboard(all, { kind, date, table }, note, rows) {
 export function place(root) {
   for (const [key, prop] of [['height', 'height'], ['width', 'width'], ['bottom', 'bottom']])
     root.querySelectorAll(`[data-${key}]`).forEach(el => { el.style[prop] = `${el.dataset[key]}%`; });
+  // The amount is as large as the screen allows: digits are about twice as wide as commas.
+  root.querySelectorAll('[data-fit]').forEach(el => {
+    const ems = [...el.textContent].reduce((w, c) => w + (/[.,]/.test(c) ? .3 : .62), 0);
+    el.style.fontSize = `min(92px, calc((100vw - 44px) / ${ems.toFixed(2)}))`;
+  });
 }
 
 function showTip(col) {

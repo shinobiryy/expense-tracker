@@ -123,7 +123,12 @@ export function periodName(kind, date) {
   if (kind === 'day') return fmt(d, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
   if (kind === 'month') return fmt(d, { month: 'long', year: 'numeric' });
   if (kind === 'year') return String(d.getFullYear());
-  const last = toDate(plus(end, -1)), sameYear = last.getFullYear() === d.getFullYear();
+  return `Week ending ${fmt(toDate(plus(end, -1)), { month: 'short', day: 'numeric', year: 'numeric' })}`;
+}
+
+/** The first and last day of a week, as "Dec 27, 2026 – Jan 2, 2027". */
+export function weekSpan(date) {
+  const { start, end } = period('week', date), d = toDate(start), last = toDate(plus(end, -1)), sameYear = last.getFullYear() === d.getFullYear();
   return `${fmt(d, { month: 'short', day: 'numeric', ...(!sameYear && { year: 'numeric' }) })} – ${fmt(last, { month: 'short', day: 'numeric', year: 'numeric' })}`;
 }
 
