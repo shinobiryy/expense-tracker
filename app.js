@@ -2,8 +2,9 @@ import * as db from './db.js';
 import { call, changeList, connection, lists, setConnection, sync } from './sync.js';
 import {
   CATEGORIES, KINDS, PAYMENTS, choices, connectLink, dateOf, esc, groupByDate, monthTotal, newestFirst, parseAmount, period, periodName, peso,
-  readConnectLink, search, shift, showDate, showTime, sum, timeOf, typeAmount, validUrl, weekSpan, within,
+  readConnectLink, search, shift, showDate, showTime, sum, timeOf, typeAmount, validUrl, money, privacy, weekSpan, within,
 } from './logic.js';
+import { roll } from './roll.js';
 import { icon, iconFor } from './icons.js';
 import { dashboard, listen, place } from './dashboard.js';
 
@@ -14,6 +15,11 @@ const HOLD = 6000; // How long a deletion can be undone, in milliseconds.
 let today = dateOf(new Date());
 // What the PC overview shows, and what the transactions list shows. An empty kind means everything.
 const shown = { kind: 'day', date: today, table: false }, filter = { kind: '', date: today };
+// Just added: listed at once, but counted in the totals only when the numbers roll.
+const held = new Set();
+let holdTimer = null, rolling = null;
+privacy.on = localStorage.getItem('expense-private') === '1';
+const eyeButton = () => `<button class="eye" id="eye" data-act="privacy" aria-label="${privacy.on ? 'Show' : 'Hide'} amounts" title="${privacy.on ? 'Show' : 'Hide'} amounts">${icon(privacy.on ? 'eyeOff' : 'eye')}</button>`;
 const menuButton = `<button class="round menu-button" data-act="menu" aria-label="Menu">${icon('menu')}</button>`;
 
 const STEPS = [
@@ -71,16 +77,17 @@ function showSyncStatus() {
 function rows(list, dated, current) {
   return `<ul class="rows">${list.map(t => `<li data-id="${esc(t.id)}"><div class="acts"><button data-act="edit">${icon('edit')}Edit</button><button class="danger" data-act="delete">${icon('trash')}Delete</button></div><a draggable="false" id="t-${esc(t.id)}" href="#/t/${encodeURIComponent(t.id)}" ${t.id === current ? 'aria-current="true"' : ''}><span class="tile">${iconFor(t.category)}</span>
     <span class="what"><b>${esc(t.name)}</b><small>${esc([t.category, t.payment].filter(Boolean).join(' · '))}</small></span>
-    <span class="much"><b>${peso(t.amount)}</b><small>${t.waiting ? 'Waiting to sync' : dated ? esc([showDate(t.date), showTime(t.time)].filter(Boolean).join(', ')) : showTime(t.time)}</small></span></a></li>`).join('')}</ul>`;
+    <span class="much"><b>${money(t.amount)}</b><small>${t.waiting ? 'Waiting to sync' : dated ? esc([showDate(t.date), showTime(t.time)].filter(Boolean).join(', ')) : showTime(t.time)}</small></span></a></li>`).join('')}</ul>`;
 }
 
 function home() {
-  if (wide.matches) return dashboard(expenses, shown, syncNote(), rows);
+  const counted = expenses.filter(t => !held.has(t.id));
+  if (wide.matches) return dashboard(counted, shown, syncNote(), rows, eyeButton());
   const list = newestFirst(expenses), now = list.filter(t => t.date === today), earlier = list.filter(t => t.date !== today).slice(0, 5);
   return `<section class="today"><div class="between">${menuButton}<p class="small" data-sync></p></div>
-    <h1>Spent today</h1><p class="huge" data-fit>${peso(sum(now))}</p>
-    <div class="also"><a href="#/transactions/week"><span>This week</span><b>${peso(sum(within(expenses, period('week', today))))}</b></a>
-    <a href="#/transactions/month"><span>This month</span><b>${peso(monthTotal(expenses, today.slice(0, 7)))}</b></a></div></section>
+    <div class="label"><h1>Spent today</h1>${eyeButton()}</div><p class="huge${privacy.on ? ' stars' : ''}" data-fit="${peso(monthTotal(counted, today))}" data-roll="today${today}">${money(monthTotal(counted, today))}</p>
+    <div class="also"><a href="#/transactions/week"><span>This week</span><b data-roll="week${today}">${money(sum(within(counted, period('week', today))))}</b></a>
+    <a href="#/transactions/month"><span>This month</span><b data-roll="month${today}">${money(monthTotal(counted, today.slice(0, 7)))}</b></a></div></section>
     ${syncNote()}
     <section class="recent"><h2>Today</h2>${now.length ? rows(now) : '<p class="card muted">Nothing spent yet today.</p>'}</section>
     ${earlier.length ? `<section class="recent"><div class="between"><h2>Earlier</h2><a href="#/transactions">See all</a></div>${rows(earlier, true)}</section>` : ''}`;
@@ -116,8 +123,8 @@ function step(n) {
 function listing(current) {
   const groups = groupByDate(search(filter.kind ? within(expenses, period(filter.kind, filter.date)) : expenses, query));
   if (!groups.length) return `<p class="card muted">${query ? 'Nothing matches your search.' : expenses.length ? `Nothing was spent in this ${filter.kind || 'period'}.` : 'No expenses yet. The ones you add will be listed here.'}</p>`;
-  const total = `<div class="period-total"><p class="hero">${peso(sum(groups.flatMap(g => g.items)))}</p><p class="muted">${filter.kind === 'week' ? `${weekSpan(filter.date)}, ` : ''}${groups.reduce((n, g) => n + g.items.length, 0)} expense${groups.length === 1 && groups[0].items.length === 1 ? '' : 's'}</p></div>`;
-  return (filter.kind ? total : '') + groups.map(g => `<section class="day"><h2><span>${esc(showDate(g.date))}</span><span class="num">${peso(g.total)}</span></h2>${rows(g.items, false, current)}</section>`).join('');
+  const total = `<div class="period-total"><p class="hero">${money(sum(groups.flatMap(g => g.items)))}</p><p class="muted">${filter.kind === 'week' ? `${weekSpan(filter.date)}, ` : ''}${groups.reduce((n, g) => n + g.items.length, 0)} expense${groups.length === 1 && groups[0].items.length === 1 ? '' : 's'}</p></div>`;
+  return (filter.kind ? total : '') + groups.map(g => `<section class="day"><h2><span>${esc(showDate(g.date))}</span><span class="num">${money(g.total)}</span></h2>${rows(g.items, false, current)}</section>`).join('');
 }
 
 function periodFilter() {
@@ -129,7 +136,7 @@ function periodFilter() {
 }
 
 function transactions(current) {
-  const list = `<header class="page-head">${menuButton}<h1>Transactions</h1></header>${syncNote()}${periodFilter()}
+  const list = `<header class="page-head">${menuButton}<div class="between"><h1>Transactions</h1>${expenses.length ? eyeButton() : ''}</div></header>${syncNote()}${periodFilter()}
     ${expenses.length ? `<label class="search">${icon('search')}<input type="search" id="search" aria-label="Search transactions" placeholder="Search" value="${esc(query)}" autocomplete="off"></label>` : ''}
     <div id="list">${listing(current)}</div>`;
   if (!wide.matches) return list;
@@ -141,7 +148,7 @@ function detail(id) {
   if (!t) return `${back}<p class="blank muted">This expense is no longer in your sheet.</p>`;
   const lines = [['Date', showDate(t.date, undefined, true)], ['Time', showTime(t.time)], ['Category', t.category], ['Paid with', t.payment],
     ['Google Sheets', t.waiting ? 'Waiting to sync' : 'Saved']];
-  return `${back}<article class="detail"><span class="tile large">${iconFor(t.category)}</span><h1>${esc(t.name)}</h1><p class="hero">${peso(t.amount)}</p>
+  return `${back}<article class="detail"><span class="tile large">${iconFor(t.category)}</span><h1>${esc(t.name)}</h1><p class="hero">${money(t.amount)}</p>
     <dl class="lines">${lines.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v || 'Not set')}</dd></div>`).join('')}</dl>
     <div class="buttons" data-id="${esc(t.id)}"><button class="soft" data-act="edit">${icon('edit')}Edit</button><button class="soft danger" data-act="delete">${icon('trash')}Delete</button></div>
     ${t.hasPhoto ? '<div id="photo" class="photo"><p class="muted">Loading picture…</p></div>' : ''}</article>`;
@@ -192,6 +199,31 @@ function settings(link) {
     ${from ? '' : '<p><a href="https://github.com/shinobiryy/expense-tracker#connect-your-google-sheet" target="_blank" rel="noopener">How to set up the sheet</a></p>'}</form>`;
 }
 
+// ---------- Rolling numbers after adding an expense ----------
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+/** Two seconds after the home screen is back, the new amount is counted and the totals roll. */
+function holdThenRoll() {
+  if (!held.size || holdTimer) return;
+  holdTimer = setTimeout(() => {
+    holdTimer = null;
+    // Somewhere else by now? Then it waits for the next visit to the home screen.
+    if ((location.hash.slice(1) || '/') !== '/' || document.hidden) return;
+    if (!privacy.on && !calm.matches) rolling = { at: performance.now(), from: new Map([...view.querySelectorAll('[data-roll]')].map(el => [el.dataset.roll, el.textContent])) };
+    held.clear();
+    render();
+  }, 2000);
+}
+
+/** Also called when the page is redrawn halfway, for example by a sync: the numbers continue where they were. */
+function playRoll() {
+  if (!rolling || privacy.on) return;
+  let left = 0;
+  for (const el of view.querySelectorAll('[data-roll]')) if (rolling.from.has(el.dataset.roll)) left = Math.max(left, roll(el, rolling.from.get(el.dataset.roll), performance.now() - rolling.at));
+  if (!left) rolling = null;
+}
+
 /** Draws the page, unless nothing changed. Keeps the keyboard focus and the typing position. */
 function paint(html) {
   if (html === painted) return false;
@@ -200,6 +232,7 @@ function paint(html) {
   openRow = null;
   view.innerHTML = html;
   place(view);
+  playRoll();
   const same = id && document.getElementById(id);
   if (same) { same.focus({ preventScroll: true }); if (caret !== null) same.setSelectionRange(caret, caret); }
   return true;
@@ -236,12 +269,13 @@ function render() {
     document.querySelectorAll('#nav a').forEach(a => a.getAttribute('href') === at ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   }
   sheet.hidden = !asking;
+  if (route === '/') holdThenRoll();
   if (!asking) sheet.innerHTML = '';
   document.body.classList.toggle('asking', asking);
-  document.body.classList.toggle('no-add', page === 'settings' || page === 'connect' || !!MANAGE[page]);
+  document.body.classList.toggle('no-add', page === 'settings' || page === 'connect' || page === 't' || !!MANAGE[page]);
   setMenu(moved || asking ? false : menuOpen);
   const green = !asking && !wide.matches && !!view.querySelector('.today');
-  themes.forEach(([meta, color]) => { meta.content = green ? '#114d39' : color; });
+  themes.forEach(([meta, color]) => { meta.content = green ? '#15604a' : color; });
   showSyncStatus();
   if (moved) {
     const beside = wide.matches && page === 't' && /^\/(t\/|transactions)/.test(lastRoute || '');
@@ -430,15 +464,19 @@ async function save(button) {
   button.disabled = true;
   const now = new Date(), { photo, photoEdit, ...fields } = draft;
   for (const f of ['category', 'payment']) { fields[f] = spelled(f, fields[f]); remember(f, fields[f]); }
+  const id = crypto.randomUUID();
+  held.add(id);
   try {
-    await db.add({ id: crypto.randomUUID(), date: dateOf(now), time: timeOf(now), ...fields, hasPhoto: !!photo, waiting: true, order: now.getTime() }, photo);
+    await db.add({ id, date: dateOf(now), time: timeOf(now), ...fields, hasPhoto: !!photo, waiting: true, order: now.getTime() }, photo);
   } catch {
+    held.delete(id);
     button.disabled = false;
     return toast('Could not save on this device. Check that it has free space.');
   }
   draft = null;
   toast('Expense saved');
   replace('#/');
+  scrollTo(0, 0);
   navigator.storage?.persist?.();
   await refresh();
   runSync();
@@ -521,6 +559,7 @@ const actions = {
   },
   list() { visited ? history.back() : go('#/transactions'); },
   menu() { setMenu(true); },
+  privacy() { privacy.on = !privacy.on; localStorage.setItem('expense-private', privacy.on ? '1' : '0'); rolling = null; render(); },
   'menu-close'() { setMenu(false); },
   'tx-shift'(b) { filter.date = shift(filter.kind, filter.date, Number(b.dataset.n)); render(); },
   other(b) { const f = sheet.querySelector('.other'); f.hidden = false; b.setAttribute('aria-expanded', 'true'); f.v.focus(); },
@@ -621,7 +660,7 @@ for (const type of ['input', 'change']) sheet.addEventListener(type, e => { cons
 addEventListener('hashchange', render);
 wide.addEventListener('change', render);
 addEventListener('online', runSync);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { newDay(); refresh(); runSync(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if ((location.hash.slice(1) || '/') === '/') holdThenRoll(); newDay(); refresh(); runSync(); } });
 setInterval(newDay, 30000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 

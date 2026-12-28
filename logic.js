@@ -25,6 +25,10 @@ export function typeAmount(text, caret = text.length) {
 
 export const peso = n => '₱' + Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/** Amounts on screen. With the eye closed they are only stars. */
+export const privacy = { on: false };
+export const money = n => privacy.on ? '******' : peso(n);
+
 const two = n => String(n).padStart(2, '0');
 export const dateOf = d => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 export const timeOf = d => `${two(d.getHours())}:${two(d.getMinutes())}`;

@@ -6,6 +6,8 @@ Tap **Add expense** and answer one question at a time: what it was, how much, ca
 
 On a phone it opens on what you spent today, with **Add expense** at the bottom. Swipe from left to right, or tap the menu button, for transactions by day, week, month or year, and for the settings. On a PC it has an **Overview** of your spending by day, week, month or year: the total compared with the period before, a chart, and the split by category and mode of payment. Click a column to open that day or month. Weeks start on Sunday.
 
+The eye next to **Spent today** hides all amounts on that device. Tap it again to show them.
+
 ## Connect your Google Sheet
 
 Do this once, on a PC. It takes a few minutes.

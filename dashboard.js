@@ -1,5 +1,5 @@
 // The PC overview: one period at a time, and everything below the filters follows it.
-import { KINDS, breakdown, buckets, dateOf, daysSoFar, esc, period, periodName, peso, previousTotal, sum, ticks, within } from './logic.js';
+import { KINDS, breakdown, buckets, dateOf, daysSoFar, esc, money as peso, period, periodName, privacy, previousTotal, sum, ticks, within } from './logic.js';
 import { icon, iconFor } from './icons.js';
 
 const short = n => n >= 1e6 ? `${+(n / 1e6).toFixed(2)}M` : `${+(n / 1e3).toFixed(1)}K`;
@@ -18,7 +18,7 @@ function chart(kind, columns, untimed) {
   const scale = ticks(Math.max(...columns.map(c => c.total))), top = scale.at(-1) || 1, big = top >= 10000;
   const every = { day: 3, week: 1, month: 2, year: 1 }[kind];
   return `<div class="chart" role="group" aria-label="Spending by ${{ day: 'hour', week: 'day', month: 'day', year: 'month' }[kind]}. Use the arrow keys to move between columns.">
-    <div class="grids" aria-hidden="true">${scale.map(v => `<div class="grid" data-bottom="${v / top * 100}"><span>${big ? (v ? short(v) : 0) : v.toLocaleString('en-PH')}</span></div>`).join('')}</div>
+    <div class="grids" aria-hidden="true">${scale.map(v => `<div class="grid" data-bottom="${v / top * 100}"><span>${privacy.on ? '' : big ? (v ? short(v) : 0) : v.toLocaleString('en-PH')}</span></div>`).join('')}</div>
     <div class="cols">${columns.map((c, i) => `<button class="col" data-act="open-column" ${c.open ? `data-open="${c.open}"` : ''} data-name="${esc(c.name)}" data-value="${peso(c.total)}" data-count="${c.count}"
       tabindex="${i ? -1 : 0}" aria-label="${esc(c.name)}: ${peso(c.total)}"><i data-height="${c.total / top * 100}"></i><span aria-hidden="true">${i % every ? '' : c.label}</span></button>`).join('')}</div>
     <div class="tip" hidden><b></b><span></span><small></small></div></div>
@@ -32,7 +32,7 @@ function ranked(title, items, field) {
     <p class="muted small"><span>${g.count} ${g.count === 1 ? 'expense' : 'expenses'}</span><span class="num">${g.share < .01 ? 'Under 1' : Math.round(g.share * 100)}%</span></p></div></li>`).join('')}</ul></section>`;
 }
 
-export function dashboard(all, { kind, date, table }, note, rows) {
+export function dashboard(all, { kind, date, table }, note, rows, eye) {
   const range = period(kind, date), list = within(all, range), total = sum(list), today = dateOf(new Date());
   const now = today >= range.start && today < range.end, later = all.some(t => t.date >= range.end);
   const columns = buckets(kind, date, all), largest = list.reduce((a, t) => !a || t.amount > a.amount ? t : a, null);
@@ -43,7 +43,7 @@ export function dashboard(all, { kind, date, table }, note, rows) {
     <label class="jump">Go to date<input type="date" id="jump" value="${now ? today : range.start}"></label></div>`;
   const head = `<header class="page-head"><h1>Overview</h1></header>${note}${filters}`;
   const title = !now ? 'Total spent' : kind === 'day' ? 'Spent today' : `Spent this ${kind}`;
-  const lead = `<div><h2 class="muted">${title}</h2><p class="hero">${peso(total)}</p><p class="muted">${comparison(kind, date, all, total)}</p></div>`;
+  const lead = `<div><div class="label"><h2 class="muted">${title}</h2>${eye}</div><p class="hero" data-roll="${kind}${date}">${peso(total)}</p><p class="muted">${comparison(kind, date, all, total)}</p></div>`;
   if (!list.length) return `${head}<section class="card"><div class="summary">${lead}</div></section>`;
   return `${head}
     <section class="card"><div class="summary">${lead}
@@ -64,7 +64,7 @@ export function place(root) {
     root.querySelectorAll(`[data-${key}]`).forEach(el => { el.style[prop] = `${el.dataset[key]}%`; });
   // The amount is as large as the screen allows: digits are about twice as wide as commas.
   root.querySelectorAll('[data-fit]').forEach(el => {
-    const ems = [...el.textContent].reduce((w, c) => w + (/[.,]/.test(c) ? .3 : .62), 0);
+    const ems = [...el.dataset.fit].reduce((w, c) => w + (/[.,]/.test(c) ? .3 : .62), 0);
     el.style.fontSize = `min(92px, calc((100vw - 44px) / ${ems.toFixed(2)}))`;
   });
 }

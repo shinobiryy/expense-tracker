@@ -54,22 +54,37 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
 .today::before {
   content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw);
   /* The fade steps through lighter greens. Going straight from the darkest green to the page would look gray. */
-  background: radial-gradient(90% 62% at 100% 42%, rgb(82 196 146 / .34), transparent 70%), radial-gradient(80% 210px at 0% calc(100% - 200px), rgb(18 110 120 / .3), transparent 70%),
-    linear-gradient(#114d39, #0b3a2a calc(100% - 260px), #0a3527 calc(100% - 165px), var(--fade-1) calc(100% - 128px), var(--fade-2) calc(100% - 94px), var(--fade-3) calc(100% - 62px), var(--fade-4) calc(100% - 30px), var(--bg));
+  background: radial-gradient(95% 48% at 104% 34%, rgb(104 236 178 / .58), rgb(60 190 138 / .2) 42%, transparent 72%), radial-gradient(85% 230px at -6% calc(100% - 205px), rgb(22 150 168 / .55), transparent 72%),
+    radial-gradient(70% 34% at 30% 40%, rgb(2 22 15 / .5), transparent 75%), linear-gradient(#15604a, #0b4030 34%, #062a1e calc(100% - 210px), #0a3527 calc(100% - 160px), var(--fade-1) calc(100% - 128px), var(--fade-2) calc(100% - 94px), var(--fade-3) calc(100% - 62px), var(--fade-4) calc(100% - 30px), var(--bg));
 }
-.today .small, .today h1, .also span { color: #cbe2d7; }
+.today .small, .today h1, .also a > span { color: #cbe2d7; }
 .today .round { background: rgb(255 255 255 / .1); margin-left: -4px; }
-.today h1 { font-size: 17px; font-weight: 500; letter-spacing: 0; margin-top: 52px; }
+.today h1 { font-size: 17px; font-weight: 500; letter-spacing: 0; }
+.label { display: flex; align-items: center; gap: 2px; }
+.today .label { margin-top: 40px; }
+.eye { width: 44px; height: 44px; margin: -6px 0; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
+.eye .icon { width: 22px; height: 22px; }
+.today .eye { color: #cbe2d7; }
 .huge { font-size: 72px; font-weight: 650; line-height: 1.12; letter-spacing: -.04em; margin: 4px 0 52px -2px; white-space: nowrap; }
+/* Stars sit high in a line of text: lower them to the middle. */
+.stars { transform: translateY(.16em); letter-spacing: .02em; }
+.reel { position: relative; display: inline-block; clip-path: inset(0 -.08em); }
+.reel .steady { visibility: hidden; }
+.reel .strip { position: absolute; inset: 0 0 auto; text-align: center; will-change: transform; }
+.reel .strip span { display: block; }
+.rolling { -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); }
+.also b { display: block; }
+.also .rolling { white-space: nowrap; }
 .also { display: grid; grid-template-columns: 1fr 1fr; }
 .also a { padding: 4px 0; color: #fff; min-width: 0; }
 .also a + a { padding-left: 20px; border-left: 1px solid rgb(255 255 255 / .16); }
-.also span { display: block; font-size: 14px; }
+.also a > span { display: block; font-size: 14px; }
 .also b { overflow-wrap: anywhere; }
 .today :focus-visible { outline-color: #fff; }
 
 .recent { margin-top: 28px; }
 .recent > h2 { margin: 0 4px 10px; }
+.today + .recent { margin-top: 0; }
 .recent .between { margin: 0 4px 10px; }
 .recent .between a { font-size: 16px; font-weight: 600; padding: 8px 0; }
 .rows { background: var(--card); border-radius: 20px; overflow: hidden; }
@@ -123,7 +138,7 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
 .period-total { margin: 4px 4px 24px; }
 
 /* Phone: one button for the thumb, and a menu that slides in from the left */
-#add { position: fixed; z-index: 5; inset: auto 0 0; display: flex; justify-content: center; padding: 28px 18px calc(20px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
+#add { position: fixed; z-index: 5; inset: auto 0 0; display: flex; justify-content: center; padding: 28px 18px calc(20px + env(safe-area-inset-bottom)); pointer-events: none; }
 #add .main { width: auto; min-width: 196px; min-height: 58px; padding: 0 28px 0 22px; border-radius: 29px; box-shadow: inset 0 1px 0 rgb(255 255 255 / .18), var(--glow); pointer-events: auto; }
 #add .icon { width: 22px; height: 22px; }
 .asking #add, .no-add #add { display: none; }
