@@ -59,25 +59,24 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
 .today::before {
   content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw);
   /* The fade steps through lighter greens. Going straight from the darkest green to the page would look gray. */
-  background: radial-gradient(95% 50% at 104% 34%, rgb(104 236 178 / .5), rgb(60 190 138 / .18) 42%, transparent 72%), radial-gradient(90% 260px at -6% calc(100% - 200px), rgb(22 150 168 / .5), transparent 72%),
+  background: radial-gradient(100% 56% at 104% 30%, rgb(104 236 178 / .5), rgb(60 190 138 / .18) 42%, transparent 72%), radial-gradient(90% 260px at -6% calc(100% - 200px), rgb(22 150 168 / .5), transparent 72%),
     linear-gradient(#17694f, #166449 50%, #125641 calc(100% - 175px), var(--fade-1) calc(100% - 140px), var(--fade-2) calc(100% - 104px), var(--fade-3) calc(100% - 68px), var(--fade-4) calc(100% - 32px), var(--bg));
 }
 .today .small, .today h1, .also a > span { color: #cbe2d7; }
 .today h1 { font-size: 17px; font-weight: 500; letter-spacing: 0; }
 .label { display: flex; align-items: center; gap: 2px; }
 .today .label { margin-top: auto; padding-top: 26px; }
-.sync { position: absolute; right: 22px; top: calc(16px + env(safe-area-inset-top)); }
+.label .sync { margin: 0 0 0 auto; }
 .eye { width: 44px; height: 44px; margin: -6px 0; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
 .eye .icon { width: 22px; height: 22px; }
 .today .eye { color: #cbe2d7; }
 .huge { font-size: 72px; font-weight: 650; line-height: 1.12; letter-spacing: -.04em; margin: 6px 0 auto -2px; padding-bottom: 30px; white-space: nowrap; }
 /* Stars sit high in a line of text: lower them to the middle. */
 .stars { transform: translateY(.16em); letter-spacing: .02em; }
-.reel { position: relative; display: inline-block; clip-path: inset(0 -.08em); }
+/* Two whole digits pass each other and fade with the distance. Nothing clips them, so they never look cut. */
+.reel { position: relative; display: inline-block; }
 .reel .steady { visibility: hidden; }
-.reel .strip { position: absolute; inset: 0 0 auto; text-align: center; will-change: transform; }
-.reel .strip span { display: block; }
-.rolling { -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); }
+.reel .digit { position: absolute; inset: 0; text-align: center; will-change: transform, opacity; }
 .also b { display: block; }
 .also .rolling { white-space: nowrap; }
 .also { display: grid; grid-template-columns: 1fr 1fr; }
@@ -149,8 +148,8 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
 .asking #add, .no-add #add { display: none; }
 #view { touch-action: pan-y; }
 .menu-button { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-#scrim { position: fixed; z-index: 7; inset: 0; background: rgb(0 0 0 / .45); opacity: 0; pointer-events: none; transition: opacity .3s; touch-action: none; cursor: pointer; /* iPhones report taps only on clickable things */ }
-.menu #scrim { opacity: 1; pointer-events: auto; }
+#scrim { position: fixed; z-index: 7; inset: 0; background: rgb(0 0 0 / .45); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .3s, visibility 0s .3s; touch-action: none; cursor: pointer; /* iPhones report taps only on clickable things */ }
+.menu #scrim { opacity: 1; pointer-events: auto; visibility: visible; transition: opacity .3s; }
 #nav { position: fixed; z-index: 8; inset: 0 auto 0 0; width: min(300px, 82vw); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 4px; padding: calc(24px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom)); background: var(--card); touch-action: pan-y; transform: translateX(-100%); visibility: hidden; transition: transform .3s cubic-bezier(.2, .8, .2, 1), visibility 0s .3s; }
 .menu #nav, .dragging #nav { visibility: visible; transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
 .menu #nav { transform: none; box-shadow: var(--lift); }
@@ -246,18 +245,19 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
 
 /* On a phone, lists sit directly on the page: only thin lines, no boxes. */
 @media (max-width: 959px) {
-  /* iPhones color the area behind the clock after the background color of the page, and ignore theme-color. So on the home screen
-     that color is the first green of the gradient. The lower half is covered with the page color, also past the edge of the page,
-     and the bar at the bottom follows #edge-bottom. */
   html { background: var(--bg); }
-  .green, .green body { background: #17694f linear-gradient(var(--bg), var(--bg)) 0 50vh / 100% 200vh no-repeat; }
-  .green #edge-top, .green #edge-bottom { display: block; position: fixed; inset: 0 0 auto; height: 6px; z-index: 1; background: #17694f; }
-  .green #edge-bottom { inset: auto 0 0; height: 8px; z-index: 6; background: var(--bg); }
+  /* In a browser tab, newer iPhones color their own bars after what is fixed at the edge of the page: green on top, the page color below. */
+  .green:not(.ios-app) #edge-top, .green:not(.ios-app) #edge-bottom { display: block; position: fixed; inset: 0 0 auto; height: 6px; z-index: 1; background: #17694f; }
+  .green:not(.ios-app) #edge-bottom { inset: auto 0 0; z-index: 4; background: var(--bg); }
   /* Reach past the bottom edge: some iPhones measure the screen a little too short. */
   #nav { bottom: -80px; padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
   #scrim { bottom: -80px; }
   html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
   body { position: fixed; inset: 0; }
+  /* Opened from the iPhone Home Screen, the page itself reaches behind the clock, so nothing may be fixed at the top there.
+     iOS measures that screen too short (100% leaves a strip at the bottom); 100lvh is the full height. */
+  .ios-app, .ios-app body { height: 100vh; height: 100lvh; }
+  .ios-app body { position: relative; inset: auto; }
   #view { position: absolute; inset: 0; background: var(--bg); min-height: 0; max-width: none; padding-inline: max(18px, calc(50% - 282px)); overflow: hidden auto; overscroll-behavior: contain; }
   #view.fixed { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
   #view.fixed > * { flex: none; }

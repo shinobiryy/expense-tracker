@@ -51,6 +51,8 @@ function toast(text, undo) {
 
 const OTHER = '\u2026other', ACTS = 156, MANAGE = { categories: 'category', payments: 'payment' };
 let menuOpen = false, visited = false;
+// Opened from the Home Screen of an iPhone or iPad.
+document.documentElement.classList.toggle('ios-app', navigator.standalone === true);
 const themes = [...document.querySelectorAll('meta[name=theme-color]')].map(m => [m, m.content]);
 
 
@@ -85,8 +87,8 @@ function home() {
   const counted = expenses.filter(t => !held.has(t.id));
   if (wide.matches) return dashboard(counted, shown, syncNote(), rows, eyeButton());
   const list = newestFirst(expenses), now = list.filter(t => t.date === today), earlier = list.filter(t => t.date !== today).slice(0, 5);
-  return `<section class="today">${menuButton}<p class="small sync" data-sync></p>
-    <div class="label"><h1>Spent today</h1>${eyeButton()}</div><p class="huge${privacy.on ? ' stars' : ''}" data-fit="${peso(monthTotal(counted, today))}" data-roll="today${today}">${money(monthTotal(counted, today))}</p>
+  return `<section class="today">${menuButton}
+    <div class="label"><h1>Spent today</h1>${eyeButton()}<p class="small sync" data-sync></p></div><p class="huge${privacy.on ? ' stars' : ''}" data-fit="${peso(monthTotal(counted, today))}" data-roll="today${today}">${money(monthTotal(counted, today))}</p>
     <div class="also"><a href="#/transactions/week"><span>This week</span><b data-roll="week${today}">${money(sum(within(counted, period('week', today))))}</b></a>
     <a href="#/transactions/month"><span>This month</span><b data-roll="month${today}">${money(monthTotal(counted, today.slice(0, 7)))}</b></a></div></section>
     ${syncNote()}
@@ -658,7 +660,7 @@ document.addEventListener('click', e => {
   // A tap on a row that shows its buttons only puts it back.
   if (openRow && !e.target.closest('.acts')) { if (openRow.contains(e.target)) e.preventDefault(); closeRow(); }
   // Links in the menu always start from today, and close it even when that page is already open.
-  if (e.target.closest('#nav a')) { filter.date = today; if (e.target.closest('#nav a').getAttribute('href') === location.hash) { setMenu(false); render(); } }
+  if (e.target.closest('#nav a')) { filter.date = today; if (e.target.closest('#nav a').getAttribute('href') === (location.hash || '#/')) { setMenu(false); render(); } }
   if (e.target.id === 'tx-date') try { e.target.showPicker(); } catch { /* The phone opens its own picker. */ }
   const b = e.target.closest('[data-act], [data-pick]');
   if (!b) return;
