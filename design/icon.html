@@ -1,0 +1,45 @@
+<canvas id=c width=1024 height=1024></canvas><script>
+const g=document.createElement('canvas');g.width=g.height=1024;const x=g.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,1024,1024);
+x.filter='blur(4px)';x.fillStyle='#fff';x.textAlign='center';x.textBaseline='alphabetic';x.font='700 500px "Segoe UI"';const m=x.measureText('₱');x.fillText('₱',512+(m.actualBoundingBoxLeft-m.actualBoundingBoxRight)/2,512+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2);
+const gl=c.getContext('webgl2',{preserveDrawingBuffer:true});
+const fs=`#version 300 es
+precision highp float;out vec4 o;uniform sampler2D T;
+mat3 rx(float a){float s=sin(a),c=cos(a);return mat3(1,0,0,0,c,s,0,-s,c);}mat3 ry(float a){float s=sin(a),c=cos(a);return mat3(c,0,-s,0,1,0,s,0,c);}
+mat3 R;
+float relief(vec2 p){float r=length(p);float rim=smoothstep(.80,.835,r)*(1.-smoothstep(.95,.985,r));float gl=texture(T,vec2(p.x,p.y)/1.62*.5*1.0+.5).r;
+ float a=atan(p.y,p.x);float bead=smoothstep(.028,.012,length(vec2(r-.755,(fract(a/6.28318*72.)-.5)*6.28318/72.*.755)));
+ return .05*rim+.055*smoothstep(.08,.92,gl)*step(r,.72)+.018*bead;}
+float map(vec3 q){vec3 p=R*q;float r=length(p.xy);float h=p.z>0.?relief(p.xy):0.;
+ float a=atan(p.y,p.x);float reed=.006*cos(a*110.)*smoothstep(.10,.05,abs(p.z));
+ vec2 d=vec2(r-(.97+reed),abs(p.z)-.10-h);d+=.03;return (min(max(d.x,d.y),0.)+length(max(d,0.))-.03)*.6;}
+vec3 nor(vec3 p){vec2 e=vec2(.0016,0);return normalize(vec3(map(p+e.xyy)-map(p-e.xyy),map(p+e.yxy)-map(p-e.yxy),map(p+e.yyx)-map(p-e.yyx)));}
+float box(vec3 d,vec3 n,vec2 s,float f){vec3 u=normalize(cross(vec3(0,1,.01),n)),v=cross(n,u);float k=dot(d,n);if(k<=0.)return 0.;vec2 q=abs(vec2(dot(d,u),dot(d,v))/k)-s;return 1.-smoothstep(-f,f,max(q.x,q.y));}
+vec3 env(vec3 d){vec3 c=mix(vec3(.03,.09,.07),vec3(.42,.58,.51),smoothstep(-.6,.9,d.y));
+ c+=vec3(1.,1.,.97)*2.5*box(d,normalize(vec3(-.55,.75,.75)),vec2(.55,.42),.22);
+ c+=vec3(.42,1.,.74)*1.25*box(d,normalize(vec3(1.,.15,.45)),vec2(.28,.95),.25);
+ c+=vec3(.12,.5,.55)*.9*box(d,normalize(vec3(-1.,-.5,.35)),vec2(.5,.5),.35);
+ c+=vec3(.95,1.,.97)*.62*box(d,normalize(vec3(.1,-.2,1.)),vec2(.75,.5),.6);return c;}
+float h1(vec2 p){return fract(sin(dot(p,vec2(12.99,78.23)))*43758.5);}
+float shadow(vec3 p,vec3 l){float t=.03,s=1.;for(int i=0;i<30;i++){float h=map(p+l*t);s=min(s,9.*h/t);t+=clamp(h,.01,.08);if(s<.02||t>.8)break;}return clamp(s,0.,1.);}
+void main(){R=rx(-.30)*ry(.44);vec2 uv=gl_FragCoord.xy/1024.;vec2 p=(uv-.5)*2.;
+ // the app's own gradient
+ vec3 bg=mix(vec3(.030,.165,.118),vec3(.095,.43,.325),smoothstep(0.,1.,uv.y));
+ bg=mix(bg,vec3(.38,.90,.67),.55*smoothstep(.75,0.,length((uv-vec2(1.02,.70))*vec2(1.,1.1))));
+ bg=mix(bg,vec3(.09,.56,.62),.42*smoothstep(.7,0.,length((uv-vec2(-.05,.2)))));
+ bg=mix(bg,vec3(.008,.08,.055),.35*smoothstep(.55,0.,length(uv-vec2(.35,.55))));
+ vec2 sp=(p-vec2(.06,-.26));bg*=1.-.62*smoothstep(1.15,.35,length(sp*vec2(1.15,1.15)));
+ vec3 col=bg;float z=1.26;vec3 ro=vec3(0,0,6.),rd=normalize(vec3((p-vec2(0,.02))*z/6.,-1.));
+ float t=4.2;bool hit=false;for(int i=0;i<190;i++){float d=map(ro+rd*t);if(d<.0005){hit=true;break;}t+=d;if(t>8.)break;}
+ if(hit){vec3 q=ro+rd*t,n=nor(q);vec3 lp=R*q;vec3 bn=normalize(n+transpose(R)*vec3(lp.xy*.30,0.));vec3 r=reflect(rd,bn);vec3 a=vec3(0);
+  for(int i=0;i<24;i++){vec2 j=vec2(h1(gl_FragCoord.xy+float(i)*1.7),h1(gl_FragCoord.yx+float(i)*3.1))-.5;vec3 u=normalize(cross(r,vec3(.3,1,.2)));a+=env(normalize(r+(u*j.x+cross(r,u)*j.y)*.30));}a/=24.;
+  vec3 l=normalize(vec3(-.55,.8,.8));float sh=shadow(q+n*.004,l);float f=pow(1.-max(dot(n,-rd),0.),5.);
+  float up=lp.z>.05?smoothstep(.105,.14,lp.z):1.;vec3 base=mix(vec3(.93,1.,.965),vec3(1.),f)*mix(vec3(.20,.42,.34),vec3(1.),up);col=a*base*(.45+.55*sh)+mix(vec3(.05,.16,.12),vec3(.62,.70,.66),up)*max(dot(n,l),0.)*sh*.75;
+  float ao=clamp(map(q+n*.05)/(.05*.6),0.,1.);col*=.5+.5*ao;col+=pow(max(dot(r,l),0.),60.)*.7*sh;
+  col=col/(1.+col*.32)*1.12;col=pow(max(col,0.),vec3(1./1.75));}
+ col+=(h1(gl_FragCoord.xy)-.5)/255.;o=vec4(col,1);}`;
+const sh=(t,s)=>{const q=gl.createShader(t);gl.shaderSource(q,s);gl.compileShader(q);if(!gl.getShaderParameter(q,gl.COMPILE_STATUS))console.log(gl.getShaderInfoLog(q));return q};
+const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,`#version 300 es
+void main(){vec2 v=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;gl_Position=vec4(v,0,1);}`));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);gl.useProgram(p);
+gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,g);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+gl.drawArrays(gl.TRIANGLES,0,3);window.out=c.toDataURL();
+</script>

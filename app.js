@@ -20,7 +20,7 @@ const held = new Set();
 let holdTimer = null, rolling = null;
 privacy.on = localStorage.getItem('expense-private') === '1';
 const eyeButton = () => `<button class="eye" id="eye" data-act="privacy" aria-label="${privacy.on ? 'Show' : 'Hide'} amounts" title="${privacy.on ? 'Show' : 'Hide'} amounts">${icon(privacy.on ? 'eyeOff' : 'eye')}</button>`;
-const menuButton = `<button class="round menu-button" data-act="menu" aria-label="Menu">${icon('menu')}</button>`;
+const menuButton = `<button class="menu-button" data-act="menu">Menu</button>`; // Not visible: for screen readers. Everyone else swipes.
 
 const STEPS = [
   { field: 'name', ask: 'What was the expense?', type: 'text', hint: 'Lunch at Jollibee' },
@@ -84,13 +84,13 @@ function home() {
   const counted = expenses.filter(t => !held.has(t.id));
   if (wide.matches) return dashboard(counted, shown, syncNote(), rows, eyeButton());
   const list = newestFirst(expenses), now = list.filter(t => t.date === today), earlier = list.filter(t => t.date !== today).slice(0, 5);
-  return `<section class="today"><div class="between">${menuButton}<p class="small" data-sync></p></div>
+  return `<section class="today">${menuButton}<p class="small sync" data-sync></p>
     <div class="label"><h1>Spent today</h1>${eyeButton()}</div><p class="huge${privacy.on ? ' stars' : ''}" data-fit="${peso(monthTotal(counted, today))}" data-roll="today${today}">${money(monthTotal(counted, today))}</p>
     <div class="also"><a href="#/transactions/week"><span>This week</span><b data-roll="week${today}">${money(sum(within(counted, period('week', today))))}</b></a>
     <a href="#/transactions/month"><span>This month</span><b data-roll="month${today}">${money(monthTotal(counted, today.slice(0, 7)))}</b></a></div></section>
     ${syncNote()}
-    <section class="recent"><h2>Today</h2>${now.length ? rows(now) : '<p class="card muted">Nothing spent yet today.</p>'}</section>
-    ${earlier.length ? `<section class="recent"><div class="between"><h2>Earlier</h2><a href="#/transactions">See all</a></div>${rows(earlier, true)}</section>` : ''}`;
+    <section class="recent"><h2>Today</h2><div class="scroll">${now.length ? rows(now) : '<p class="card muted">Nothing spent yet today.</p>'}
+    ${earlier.length ? `<div class="between"><h2>Earlier</h2><a href="#/transactions">See all</a></div>${rows(earlier, true)}` : ''}</div></section>`;
 }
 
 function step(n) {
@@ -138,7 +138,7 @@ function periodFilter() {
 function transactions(current) {
   const list = `<header class="page-head">${menuButton}<div class="between"><h1>Transactions</h1>${expenses.length ? eyeButton() : ''}</div></header>${syncNote()}${periodFilter()}
     ${expenses.length ? `<label class="search">${icon('search')}<input type="search" id="search" aria-label="Search transactions" placeholder="Search" value="${esc(query)}" autocomplete="off"></label>` : ''}
-    <div id="list">${listing(current)}</div>`;
+    <div id="list" class="scroll">${listing(current)}</div>`;
   if (!wide.matches) return list;
   return `<div class="split"><div>${list}</div><aside aria-label="Details">${current ? detail(current) : '<p class="blank muted">Choose a transaction to see its details.</p>'}</aside></div>`;
 }
@@ -224,13 +224,20 @@ function playRoll() {
   if (!left) rolling = null;
 }
 
+/** On a phone the page itself stays put, and only the list in it (or a long page) scrolls. On a PC the window scrolls. */
+const scroller = () => wide.matches ? document.scrollingElement : view.querySelector('.scroll') || view;
+const places = new Map(); // Where each list was, for coming back from an expense.
+
 /** Draws the page, unless nothing changed. Keeps the keyboard focus and the typing position. */
 function paint(html) {
   if (html === painted) return false;
   const old = document.activeElement, id = view.contains(old) && old.id, caret = id === 'search' ? old.selectionStart : null;
   painted = html;
   openRow = null;
+  const top = scroller()?.scrollTop;
   view.innerHTML = html;
+  view.classList.toggle('fixed', !!view.querySelector('.scroll'));
+  if (top) scroller().scrollTop = top;
   place(view);
   playRoll();
   const same = id && document.getElementById(id);
@@ -239,6 +246,7 @@ function paint(html) {
 }
 
 function render() {
+  const before = lastRoute, at0 = scroller().scrollTop;
   const route = location.hash.slice(1) || '/', [, page, arg] = route.split('/'), moved = route !== lastRoute, asking = page === 'add' || page === 'edit';
   if (page === 'edit') {
     const id = decodeURIComponent(arg || ''), t = expenses.find(t => t.id === id);
@@ -277,10 +285,11 @@ function render() {
   const green = !asking && !wide.matches && !!view.querySelector('.today');
   themes.forEach(([meta, color]) => { meta.content = green ? '#15604a' : color; });
   showSyncStatus();
+  if (moved && before !== null && !/^\/(add|edit)/.test(before)) places.set(before, at0);
   if (moved) {
     const beside = wide.matches && page === 't' && /^\/(t\/|transactions)/.test(lastRoute || '');
     if (asking) { sheet.scrollTop = 0; (sheet.querySelector('[autofocus]') || sheet).focus(); }
-    else if (!beside) { if (!/^\/(add|edit)/.test(lastRoute || '')) scrollTo(0, 0); if (!view.contains(document.activeElement)) view.focus({ preventScroll: true }); }
+    else if (!beside) { if (!/^\/(add|edit)/.test(lastRoute || '')) scroller().scrollTop = /^\/t\//.test(before) ? places.get(route) || 0 : 0; if (!view.contains(document.activeElement)) view.focus({ preventScroll: true }); }
   }
   if (moved && lastRoute !== null) visited = true;
   lastRoute = route;
@@ -297,7 +306,7 @@ function setMenu(open) {
   nav.inert = asking || (!wide.matches && !menuOpen);
   view.inert = $('#add').inert = asking || menuOpen;
   if (menuOpen) nav.querySelector('a').focus({ preventScroll: true });
-  else if (had && !wide.matches) (view.querySelector('.menu-button') || view).focus({ preventScroll: true });
+  else if (had && !wide.matches) view.focus({ preventScroll: true });
 }
 
 // The menu follows the finger. A swipe may start anywhere, because phones use the very edge to go back.
@@ -476,7 +485,7 @@ async function save(button) {
   draft = null;
   toast('Expense saved');
   replace('#/');
-  scrollTo(0, 0);
+  scroller().scrollTop = 0;
   navigator.storage?.persist?.();
   await refresh();
   runSync();
