@@ -1,7 +1,7 @@
 import * as db from './db.js';
-import { call, changeList, connection, lists, setConnection, sync } from './sync.js';
+import { call, changeList, connection, lists, salary, setConnection, sync } from './sync.js';
 import {
-  CATEGORIES, budgetMonth, budgetSpan, budgetToday, KINDS, PAYMENTS, PEOPLE, byOther, isOwed, choices, connectLink, dateOf, esc, groupByDate, monthTotal, newestFirst, parseAmount, period, periodName, peso,
+  CATEGORIES, budgetMonth, budgetSpan, budgetToday, KINDS, PAYMENTS, PEOPLE, byOther, isOwed, choices, connectLink, dateOf, esc, groupByDate, monthTotal, newestFirst, parseAmount, period, periodName, peso, salaryToday,
   readConnectLink, search, shift, showDate, showTime, sum, timeOf, typeAmount, validUrl, money, privacy, weekSpan, within,
 } from './logic.js';
 import { roll } from './roll.js';
@@ -64,6 +64,7 @@ function syncNote() {
   if (!connection()) return `<a class="note" href="#/settings"><span><b>Connect Google Sheets</b>Expenses are saved only on this device for now.</span>${icon('right')}</a>`;
   if (outdated) return `<a class="note" href="https://github.com/shinobiryy/expense-tracker#update-the-script" target="_blank" rel="noopener"><span><b>Update the script in your sheet</b>Some of your changes are kept only on this device until you do. Tap to see how.</span>${icon('right')}</a>`;
   if (syncError) return `<button class="note bad" data-act="sync"><span><b>Not synced${waiting ? `, ${waiting} waiting` : ''}</b>${esc(syncError)} Tap to try again.</span></button>`;
+  if (salary()?.error) return `<button class="note bad" data-act="sync"><span><b>Not logged in Salary Strat</b>${esc(salary().error)} Your expenses are safe in the Expenses tab. Tap to try again.</span></button>`;
   return '';
 }
 
@@ -83,9 +84,13 @@ function rows(list, dated, current) {
     <span class="much"><b>${money(t.amount)}</b><small>${t.waiting ? 'Waiting to sync' : dated ? esc([showDate(t.date), showTime(t.time)].filter(Boolean).join(', ')) : showTime(t.time)}</small></span></a></li>`).join('')}</ul>`;
 }
 
+/** The budget comes from the Salary Strat tab when that is connected, otherwise from the budget page. */
+const linked = () => salary()?.budget !== undefined;
+const budgetNow = list => linked() ? salaryToday(salary(), list, today) : budgetToday(lists().budget, list, today);
+
 /** How much may still be spent today, with a bar that fills up. Tapping it opens the budget. */
 function budgetBar(counted) {
-  const b = budgetToday(lists().budget, counted, today);
+  const b = budgetNow(counted);
   if (!b) return '<a class="budget none" href="#/budget">Set a monthly budget</a>';
   const over = b.left < 0;
   return `<a class="budget${over ? ' over' : ''}" href="#/budget"><span class="between"><span><b data-roll="left${today}">${money(Math.abs(b.left))}</b> ${over ? 'over today’s budget' : 'left today'}</span><small>of ${money(b.daily)}</small></span>
@@ -95,16 +100,16 @@ function budgetBar(counted) {
 const monthDay = date => new Date(`${date}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
 function budgetPage() {
-  const b = budgetToday(lists().budget, expenses, today), { start, end } = budgetMonth(today), last = shift('day', end, -1);
+  const b = budgetNow(expenses), { start, end } = budgetMonth(today), last = shift('day', end, -1);
   const line = (name, value, bad) => `<div><dt>${name}</dt><dd${bad ? ' class="bad"' : ''}>${value}</dd></div>`;
   return `<header class="page-head">${menuButton}<h1>Budgets and limits</h1></header><section class="manage budget-page">
-    <form data-form="budget"><label for="budget-amount">Budget for ${budgetSpan(today)}</label>
+    ${linked() ? `<p class="muted">${budgetSpan(today)}. The budget comes from cell ${esc(salary().cell)} of your Salary Strat tab. Change it there.</p>` : `<form data-form="budget"><label for="budget-amount">Budget for ${budgetSpan(today)}</label>
     <div class="add-item"><input id="budget-amount" name="v" data-amount inputmode="decimal" autocomplete="off" placeholder="₱0.00" value="${b ? (privacy.on ? '' : typeAmount(String(b.amount)).text) : ''}"><button class="main">Save</button></div>
-    <p class="error" role="alert"></p></form>
+    <p class="error" role="alert"></p></form>`}
     ${b ? `<h2>Today</h2><dl class="lines">${line('Budget for today', money(b.daily))}${line('Spent today', money(b.today))}${b.left < 0 ? line('Over by', money(-b.left), true) : line('Left for today', money(b.left))}</dl>
     <h2>This budget month</h2><dl class="lines">${line('Budget', money(b.amount))}${line(`Spent since ${monthDay(start)}`, money(b.spent))}${b.monthLeft < 0 ? line('Over by', money(-b.monthLeft), true) : line('Left', money(b.monthLeft))}${line('Days left, with today', b.days)}</dl>` : ''}
-    <p class="muted small">Each budget month runs from the 14th to the 13th. What is left of it is shared equally over the days until ${monthDay(last)}. Whatever you don’t spend today is added to the days that remain, and if you spend more, those days get less. The same budget continues every month until you change it.</p>
-    ${b ? '<button class="plain" data-act="no-budget">Remove budget</button>' : ''}</section>`;
+    <p class="muted small">Each budget month runs from the 14th to the 13th. What is left of it is shared equally over the days until ${monthDay(last)}. Whatever you don’t spend today is added to the days that remain, and if you spend more, those days get less. ${linked() ? 'Expenses you typed in the sheet yourself count as spent before today.' : 'The same budget continues every month until you change it.'}</p>
+    ${b && !linked() ? '<button class="plain" data-act="no-budget">Remove budget</button>' : ''}</section>`;
 }
 
 function home() {

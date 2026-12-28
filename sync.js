@@ -30,6 +30,14 @@ const store = s => localStorage.setItem(LISTS, JSON.stringify(s));
 export const lists = () => { const s = stored(); return applyOps(s.base, s.ops); };
 export const changeList = (field, name, add) => { const s = stored(); s.ops.push({ field, name, add }); store(s); };
 
+// The budget in the user's Salary Strat tab, when the script is set up for it: { from, end, budget, other, cell } or { error }.
+const SALARY = 'expense-salary';
+export const salary = () => { try { return connection() && JSON.parse(localStorage.getItem(SALARY)); } catch { return null; } };
+function storeSalary(s) {
+  if (!s) return localStorage.removeItem(SALARY);
+  localStorage.setItem(SALARY, JSON.stringify(s.error ? { ...salary(), error: s.error } : s)); // Keep the last numbers next to a problem.
+}
+
 async function syncLists(base) {
   const { ops } = stored();
   if (!base) { if (ops.length) await call('lists', {}); return; } // An older script: this reports it.
@@ -64,7 +72,8 @@ export function sync(changed) {
       again = false;
       // A deletion is held for a moment, so it can be undone.
       for (const t of (await db.all()).filter(t => t.waiting && !(t.hold > Date.now()))) { await attempt(() => send(t)); await changed(); }
-      const { rows, lists } = await call('list');
+      const { rows, lists, salary: found } = await call('list');
+      storeSalary(found);
       await db.replaceSent(rows.map((r, i) => ({ ...r, amount: Number(r.amount) || 0, time: time24(r.time), hasPhoto: !!r.photoUrl, settledTime: time24(r.settledTime), hasProof: !!r.proofUrl, order: i })));
       await attempt(() => syncLists(lists));
       await changed();

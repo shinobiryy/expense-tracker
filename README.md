@@ -31,6 +31,15 @@ Do this when the app says the script in your sheet needs an update. Your link an
 2. Replace all the code with the current [`google/Code.gs`](google/Code.gs), and put your passcode back in place of `CHANGE-ME`. Press **Ctrl+S**.
 3. Choose **Deploy > Manage deployments**, click the pencil, set **Version** to **New version**, and click **Deploy**. Do not make a new deployment, because that changes the link.
 
+### Log in a Salary Strat tab too (optional)
+
+The script can also write every expense in another spreadsheet of yours, in a tab named **Salary Strat**: the amount (negative) in column P and the description in column Q. It takes the daily budget from there, and on the 14th it copies the month below itself, empties the entries and hides the old month.
+
+1. Paste the ID of that spreadsheet in `SALARY_SHEET` near the top of the script, and press **Ctrl+S**.
+2. Choose **tryNextMonthOnACopy** next to **Run** to see the next month in a test copy of the spreadsheet. Delete the copy afterwards.
+3. Choose **setUpSalaryStrat** and click **Run**. It turns on the nightly check.
+4. Deploy a **New version** as described above.
+
 ### Your other devices
 
 On the connected device, open **Settings > Copy link for another device** and send the link to yourself. It contains your passcode, so do not share it. On an iPhone, add the app to the Home Screen first, open it from there, and paste the link in **Settings**.

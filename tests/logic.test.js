@@ -81,3 +81,9 @@ test('budgets travel with the lists', () => {
   const one = l.applyOps({}, [{ field: 'budget', name: '2026-12-14', add: 500 }]);
   assert.deepEqual(l.applyOps(one, [{ field: 'category', name: 'Pets', add: true }]).budget, { '2026-12-14': 500 });
 });
+test('the budget of the Salary Strat tab', () => {
+  const s = { from: '2026-12-14', end: '2027-01-14', budget: 10000, other: 1000 }, e = (amount, date, more) => ({ amount, date, ...more });
+  const b = l.salaryToday(s, [e(200, '2026-12-20', { logged: 'P1024' }), e(100, '2026-12-29', { waiting: true }), e(999, '2026-12-29', { logged: 'changed by hand' })], '2026-12-29');
+  assert.deepEqual([b.days, b.daily, b.left, b.spent, b.monthLeft], [16, 550, 450, 1300, 8700]);
+  const next = l.salaryToday(s, [e(50, '2027-01-14', { waiting: true })], '2027-01-14'); assert.deepEqual([next.days, next.spent], [31, 50]);
+});

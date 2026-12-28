@@ -236,10 +236,21 @@ export function budgetSpan(date) {
     A budget continues in later months until it is changed. Null when there is none. */
 export function budgetToday(budgets, list, date) {
   const { start, end } = budgetMonth(date), key = Object.keys(budgets || {}).filter(k => k <= start).sort().at(-1), amount = budgets?.[key];
-  if (!amount) return null;
-  const cents = n => Math.round(n * 100), month = cents(sum(within(list, { start, end }))), today = cents(sum(list.filter(t => t.date === date)));
+  return amount ? share(amount, within(list, { start, end }), date, end) : null;
+}
+
+/** `other`: spent this month without the app. */
+function share(amount, items, date, end, other = 0) {
+  const cents = n => Math.round(n * 100), month = cents(sum(items)) + cents(other), today = cents(sum(items.filter(t => t.date === date)));
   const days = Math.round((toDate(end) - toDate(date)) / 864e5), open = cents(amount) - (month - today), daily = Math.max(0, Math.floor(open / days));
   return { amount, days, daily: daily / 100, today: today / 100, left: (daily - today) / 100, spent: month / 100, monthLeft: (open - today) / 100, used: daily ? Math.min(1, today / daily) : 1 };
+}
+
+/** The same, with the budget of the Salary Strat tab. Entries typed there by hand are in `other`; the app adds what it logged or still has to send. */
+export function salaryToday({ from, end, budget, other }, list, date) {
+  // On the 14th, before the sheet was reached, the new month starts with the same budget.
+  if (date >= end) { ({ start: from, end } = budgetMonth(date)); other = 0; }
+  return budget > 0 ? share(budget, within(list, { start: from, end }).filter(t => t.waiting === true || /^(P\d|waiting)/.test(t.logged || '')), date, end, other) : null;
 }
 
 export const search = (list, q) => {

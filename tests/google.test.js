@@ -18,7 +18,7 @@ test('adds once, lists, and returns the picture', () => {
   assert.equal(send(g, { action: 'add', expense, photo }).photoUrl, first.photoUrl);
   assert.equal(g.state.rows.length, 2);
   assert.equal(g.state.files.size, 1);
-  assert.deepEqual(send(g, { action: 'list' }).rows, [{ ...expense, time: '2:05 pm', photoUrl: first.photoUrl, paidBy: '', settledDate: '', settledTime: '', proofUrl: '' }]);
+  assert.deepEqual(send(g, { action: 'list' }).rows, [{ ...expense, time: '2:05 pm', photoUrl: first.photoUrl, paidBy: '', settledDate: '', settledTime: '', proofUrl: '', logged: '' }]);
   assert.equal(send(g, { action: 'photo', id: 'a1' }).photo, photo);
 });
 test('rejects an incomplete expense', () => {
@@ -71,5 +71,5 @@ test('a sheet from an earlier version gets the new columns once, and own notes o
   g.state.rows.push(['Date', 'Time', 'Expense', 'Amount', 'Category', 'Paid with', 'Photo', 'ID', 'My notes'], ['2026-12-28', '14:05', 'Lunch', 5, 'Food', 'Cash', '', 'x1', 'hello']);
   const row = send(g, { action: 'list' }).rows[0]; send(g, { action: 'list' });
   assert.deepEqual([row.id, row.name, row.paidBy], ['x1', 'Lunch', '']);
-  assert.deepEqual(g.state.rows[0].slice(7), ['ID', 'Paid by', 'Settled date', 'Settled time', 'Proof', 'My notes']); assert.equal(g.state.rows[1][12], 'hello');
+  assert.deepEqual(g.state.rows[0].slice(7), ['ID', 'Paid by', 'Settled date', 'Settled time', 'Proof', 'Salary Strat', 'My notes']); assert.equal(g.state.rows[1][13], 'hello');
 });

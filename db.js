@@ -34,7 +34,7 @@ export const update = (expense, photo, proof) => run('readwrite', (e, p) => {
 
 /** After the sheet accepted `sent`. If the expense was changed again in the meantime, it stays waiting.
     `partly`: an older script in the sheet saved it without the newer details, so those stay waiting. */
-export const settle = (sent, { photoUrl = '', proofUrl = '' }, partly) => run('readwrite', e => {
+export const settle = (sent, { photoUrl = '', proofUrl = '', logged = '' }, partly) => run('readwrite', e => {
   const r = e.get(sent.id);
   r.onsuccess = () => {
     const t = r.result;
@@ -42,7 +42,7 @@ export const settle = (sent, { photoUrl = '', proofUrl = '' }, partly) => run('r
     if (t.rev !== sent.rev) return void e.put({ ...t, waiting: 'edit' });
     const { waiting, photoEdit, proofEdit, ...rest } = t;
     if (partly) return void e.put({ ...rest, ...(proofEdit && { proofEdit }), photoUrl, hasPhoto: !!photoUrl, waiting: 'edit' });
-    e.put({ ...rest, photoUrl, hasPhoto: !!photoUrl, proofUrl, hasProof: !!proofUrl, order: waiting === true ? Number.MAX_SAFE_INTEGER : t.order });
+    e.put({ ...rest, logged, photoUrl, hasPhoto: !!photoUrl, proofUrl, hasProof: !!proofUrl, order: waiting === true ? Number.MAX_SAFE_INTEGER : t.order });
   };
 });
 

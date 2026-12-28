@@ -2,8 +2,8 @@
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 
-export function fakeGoogle(passcode = 'test-pass-1', source = new URL('../google/Code.gs', import.meta.url)) {
-  const files = new Map(), state = { rows: [], files, props: {}, trashed: [], name: 'Sheet1' };
+export function fakeGoogle(passcode = 'test-pass-1', source = new URL('../google/Code.gs', import.meta.url), salary = null) {
+  const files = new Map(), state = { rows: [], files, log: [], props: {}, trashed: [], name: 'Sheet1' };
   const clean = v => typeof v === 'string' && v.startsWith("'") ? v.slice(1) : v;
   const range = (r, c, n, w) => ({
     setValues(v) { v.forEach((row, i) => row.forEach((x, j) => { (state.rows[r - 1 + i] ||= [])[c - 1 + j] = clean(x); })); return this; },
@@ -20,14 +20,17 @@ export function fakeGoogle(passcode = 'test-pass-1', source = new URL('../google
   const blob = (bytes, type, name) => ({ getBytes: () => bytes, getContentType: () => type, name });
   const folder = { createFile(b) { const id = 'file' + files.size; files.set(id, b); return { getUrl: () => `https://drive.google.com/file/d/${id}/view` }; } };
   const ctx = {
-    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: n => state.name === n ? sheet : null, getSheets: () => [sheet], insertSheet: () => sheet }), flush() {} },
+    SpreadsheetApp: { openById: () => salary.api, getActiveSpreadsheet: () => ({ getSheetByName: n => state.name === n ? sheet : null, getSheets: () => [sheet], insertSheet: () => sheet }), flush() {} },
     LockService: { getScriptLock: () => ({ hasLock: () => false, waitLock() {}, releaseLock() {} }) },
     DriveApp: { getFoldersByName: () => ({ hasNext: () => true, next: () => folder }), getFileById: id => ({ getBlob: () => files.get(id), getParents: () => ({ hasNext: () => true, next: () => ({ getName: () => 'Expense Tracker Photos' }) }), setTrashed: () => state.trashed.push(id) }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => state.props[k] ?? null, setProperty: (k, v) => { state.props[k] = v; } }) },
-    Utilities: { newBlob: blob, base64Decode: s => Buffer.from(s, 'base64'), base64Encode: b => b.toString('base64'), getUuid: () => crypto.randomUUID() },
+    Utilities: { newBlob: blob, base64Decode: s => Buffer.from(s, 'base64'), base64Encode: b => b.toString('base64'), getUuid: () => crypto.randomUUID(),
+      formatDate: d => !(Math.abs(d - Date.now()) < 6e4) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : salary.today },
+    ScriptApp: { getProjectTriggers: () => salary.triggers.map(n => ({ getHandlerFunction: () => n })), deleteTrigger() { salary.triggers.pop(); }, newTrigger: n => { const t = { timeBased: () => t, everyDays: () => t, atHour: () => t, inTimezone: () => t, create: () => salary.triggers.push(n) }; return t; } },
+    console: { log: m => state.log.push(m), warn: m => state.log.push(m) }, Date,
     ContentService: { MimeType: {}, createTextOutput: t => ({ setMimeType: () => t }) },
   };
   vm.createContext(ctx);
-  vm.runInContext(readFileSync(source, 'utf8').replace("= 'CHANGE-ME';", `= ${JSON.stringify(passcode)};`), ctx);
-  return { state, post: body => ctx.doPost({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }) };
+  vm.runInContext(readFileSync(source, 'utf8').replace("= 'CHANGE-ME';", `= ${JSON.stringify(passcode)};`).replace("SALARY_SHEET = ''", `SALARY_SHEET = '${salary ? 'x' : ''}'`), ctx);
+  return { state, run: name => ctx[name](), post: body => ctx.doPost({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }) };
 }
