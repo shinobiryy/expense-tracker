@@ -64,8 +64,8 @@ export function place(root) {
     root.querySelectorAll(`[data-${key}]`).forEach(el => { el.style[prop] = `${el.dataset[key]}%`; });
   // The amount is as large as the screen allows: digits are about twice as wide as commas.
   root.querySelectorAll('[data-fit]').forEach(el => {
-    const ems = [...el.dataset.fit].reduce((w, c) => w + (/[.,]/.test(c) ? .3 : .62), 0);
-    el.style.fontSize = `min(92px, calc((100vw - 44px) / ${ems.toFixed(2)}))`;
+    const ems = [...el.dataset.fit].reduce((w, c) => w + (/[.,]/.test(c) ? .27 : .6), 0);
+    el.style.fontSize = `min(116px, calc((100vw - 44px) / ${ems.toFixed(2)}))`;
   });
 }
 

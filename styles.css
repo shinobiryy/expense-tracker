@@ -1,9 +1,9 @@
 :root {
   color-scheme: light dark;
-  --bg: #f5f5f7; --card: #fff; --ink: #1d1d1f; --muted: #66666c; --line: #e4e4e8; --fill: #ececf0; --green: #0b7a4b; --on: #fff; --tint: #e4f1ea; --bar: #0b7a4b; --bad: #b3261e; --badbg: #fcebe9; --btn: linear-gradient(#17694c, #0d4d37); --tile: #ececf0; --glow: 0 10px 26px -8px rgb(9 60 42 / .5); --picked: #fff; --fade-1: #1f5b45; --fade-2: #5c9580; --fade-3: #a5c8b9; --fade-4: #dce9e3; --glass: rgb(255 255 255 / .82); --lift: 0 12px 40px rgb(0 0 0 / .16);
+  --bg: #f5f5f7; --card: #fff; --ink: #1d1d1f; --muted: #66666c; --line: #e4e4e8; --fill: #ececf0; --green: #0b7a4b; --on: #fff; --tint: #e4f1ea; --bar: #0b7a4b; --bad: #b3261e; --badbg: #fcebe9; --btn: linear-gradient(#17694c, #0d4d37); --tile: #ececf0; --glow: 0 10px 26px -8px rgb(9 60 42 / .5); --picked: #fff; --fade-1: #246a51; --fade-2: #5c9580; --fade-3: #a5c8b9; --fade-4: #dce9e3; --glass: rgb(255 255 255 / .82); --lift: 0 12px 40px rgb(0 0 0 / .16);
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #a1a1a8; --line: #333336; --fill: #2c2c2e; --green: #4fd394; --on: #04200f; --tint: #17362a; --bar: #2fa36c; --bad: #ff9c93; --badbg: #3a1c1a; --btn: linear-gradient(#1a7d58, #125f43); --tile: #242427; --glow: 0 10px 26px -8px rgb(0 0 0 / .8); --picked: #5b5b60; --fade-1: #08291e; --fade-2: #051b13; --fade-3: #030f0b; --fade-4: #010503; --glass: rgb(28 28 30 / .82); --lift: 0 12px 40px rgb(0 0 0 / .6); }
+  :root { --bg: #000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #a1a1a8; --line: #333336; --fill: #2c2c2e; --green: #4fd394; --on: #04200f; --tint: #17362a; --bar: #2fa36c; --bad: #ff9c93; --badbg: #3a1c1a; --btn: linear-gradient(#1a7d58, #125f43); --tile: #242427; --glow: 0 10px 26px -8px rgb(0 0 0 / .8); --picked: #5b5b60; --fade-1: #0f4836; --fade-2: #0a3125; --fade-3: #061c15; --fade-4: #020a07; --glass: rgb(28 28 30 / .82); --lift: 0 12px 40px rgb(0 0 0 / .6); }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -52,23 +52,25 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
 .note b { display: block; }
 .note.bad { background: var(--badbg); color: var(--bad); }
 
+#edge-top, #edge-bottom { display: none; }
+
 /* Today comes first on a phone: the amount fills the width. Light falls in from the right, and the green slowly fades into the page. */
-.today { position: relative; isolation: isolate; margin: calc(-24px - env(safe-area-inset-top)) -18px 0; padding: calc(16px + env(safe-area-inset-top)) 22px 104px; color: #fff; }
+.today { position: relative; isolation: isolate; margin: calc(-24px - env(safe-area-inset-top)) -18px 0; padding: calc(16px + env(safe-area-inset-top)) 22px 150px; min-height: max(420px, 60dvh); display: flex; flex-direction: column; color: #fff; }
 .today::before {
   content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw);
   /* The fade steps through lighter greens. Going straight from the darkest green to the page would look gray. */
-  background: radial-gradient(95% 50% at 104% 34%, rgb(104 236 178 / .5), rgb(60 190 138 / .18) 42%, transparent 72%), radial-gradient(85% 200px at -6% calc(100% - 150px), rgb(22 150 168 / .5), transparent 72%),
-    linear-gradient(#17694f, #166449 45%, #115340 calc(100% - 150px), #115240 calc(100% - 112px), var(--fade-1) calc(100% - 88px), var(--fade-2) calc(100% - 66px), var(--fade-3) calc(100% - 44px), var(--fade-4) calc(100% - 22px), var(--bg));
+  background: radial-gradient(95% 50% at 104% 34%, rgb(104 236 178 / .5), rgb(60 190 138 / .18) 42%, transparent 72%), radial-gradient(90% 260px at -6% calc(100% - 200px), rgb(22 150 168 / .5), transparent 72%),
+    linear-gradient(#17694f, #166449 50%, #125641 calc(100% - 175px), var(--fade-1) calc(100% - 140px), var(--fade-2) calc(100% - 104px), var(--fade-3) calc(100% - 68px), var(--fade-4) calc(100% - 32px), var(--bg));
 }
 .today .small, .today h1, .also a > span { color: #cbe2d7; }
 .today h1 { font-size: 17px; font-weight: 500; letter-spacing: 0; }
 .label { display: flex; align-items: center; gap: 2px; }
-.today .label { margin-top: 30px; }
+.today .label { margin-top: auto; padding-top: 26px; }
 .sync { position: absolute; right: 22px; top: calc(16px + env(safe-area-inset-top)); }
 .eye { width: 44px; height: 44px; margin: -6px 0; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
 .eye .icon { width: 22px; height: 22px; }
 .today .eye { color: #cbe2d7; }
-.huge { font-size: 72px; font-weight: 650; line-height: 1.12; letter-spacing: -.04em; margin: 4px 0 34px -2px; white-space: nowrap; }
+.huge { font-size: 72px; font-weight: 650; line-height: 1.12; letter-spacing: -.04em; margin: 6px 0 auto -2px; padding-bottom: 30px; white-space: nowrap; }
 /* Stars sit high in a line of text: lower them to the middle. */
 .stars { transform: translateY(.16em); letter-spacing: .02em; }
 .reel { position: relative; display: inline-block; clip-path: inset(0 -.08em); }
@@ -87,7 +89,7 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
 
 .recent { margin-top: 28px; }
 .recent > h2 { margin: 0 4px 10px; }
-.today + .recent { position: relative; margin-top: -34px; }
+.today + .recent { position: relative; margin-top: -56px; }
 .recent .between { margin: 0 4px 10px; }
 .recent .between a { font-size: 16px; font-weight: 600; padding: 8px 0; }
 .rows { background: var(--card); border-radius: 20px; overflow: hidden; }
@@ -244,10 +246,13 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
 
 /* On a phone, lists sit directly on the page: only thin lines, no boxes. */
 @media (max-width: 959px) {
-  /* The backing color is always the page color, so nothing green can show at the bottom or behind the menu.
-     Newer iPhones color the area behind the clock after what is fixed at the top edge: this thin line has the first color of the gradient. */
-  .green body::before { content: ""; position: fixed; z-index: 1; inset: 0 0 auto; height: 6px; background: #17694f; pointer-events: none; }
+  /* iPhones color the area behind the clock after the background color of the page, and ignore theme-color. So on the home screen
+     that color is the first green of the gradient. The lower half is covered with the page color, also past the edge of the page,
+     and the bar at the bottom follows #edge-bottom. */
   html { background: var(--bg); }
+  .green, .green body { background: #17694f linear-gradient(var(--bg), var(--bg)) 0 50vh / 100% 200vh no-repeat; }
+  .green #edge-top, .green #edge-bottom { display: block; position: fixed; inset: 0 0 auto; height: 6px; z-index: 1; background: #17694f; }
+  .green #edge-bottom { inset: auto 0 0; height: 8px; z-index: 6; background: var(--bg); }
   /* Reach past the bottom edge: some iPhones measure the screen a little too short. */
   #nav { bottom: -80px; padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
   #scrim { bottom: -80px; }
@@ -278,6 +283,7 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
 /* A phone on its side is too low for a fixed top part. */
 @media (max-width: 959px) and (max-height: 540px) {
   #view.fixed { display: block; overflow: hidden auto; }
+  .today { min-height: 0; }
   #view.fixed .scroll { overflow: visible; -webkit-mask-image: none; mask-image: none; }
 }
 
