@@ -50,3 +50,9 @@ test('axis steps and search', () => {
   assert.deepEqual(l.ticks(1700), [0, 500, 1000, 1500, 2000]); assert.deepEqual(l.ticks(0), [0]); assert.ok(l.ticks(0.03).at(-1) >= 0.03);
   assert.equal(l.search([{ name: 'Lunch', category: 'Food', payment: 'GCash' }], 'food gca').length, 1);
 });
+test('choices can be added and removed', () => {
+  let c = l.applyOps({}, [{ field: 'category', name: 'Food', add: false }, { field: 'category', name: 'Pets ', add: true }]);
+  assert.deepEqual(l.choices(['Food', 'Car'], [{ category: 'food' }, { category: 'Gym' }], 'category', c.category), ['Car', 'Pets', 'Gym']);
+  c = l.applyOps(c, [{ field: 'category', name: 'food', add: true }, { field: 'category', name: 'PETS', add: false }]);
+  assert.deepEqual(l.choices(['Food', 'Car'], [{ category: 'Pets' }], 'category', c.category), ['Food', 'Car']);
+});

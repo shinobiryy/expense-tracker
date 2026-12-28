@@ -1,5 +1,5 @@
 import * as db from './db.js';
-import { call, connection, setConnection, sync } from './sync.js';
+import { call, changeList, connection, lists, setConnection, sync } from './sync.js';
 import {
   CATEGORIES, KINDS, PAYMENTS, choices, connectLink, dateOf, esc, groupByDate, monthTotal, newestFirst, parseAmount, period, periodName, peso,
   readConnectLink, search, shift, showDate, showTime, sum, timeOf, typeAmount, validUrl, weekSpan, within,
@@ -9,7 +9,8 @@ import { dashboard, listen, place } from './dashboard.js';
 
 const $ = s => document.querySelector(s), view = $('#view'), sheet = $('#sheet'), toastBox = $('#toast');
 const wide = matchMedia('(min-width: 960px)');
-let expenses = [], draft = null, stream = null, syncError = '', syncing = false, lastRoute = null, renderId = 0, painted = '', query = '';
+let expenses = [], draft = null, stream = null, syncError = '', outdated = false, syncing = false, lastRoute = null, renderId = 0, painted = '', query = '';
+const HOLD = 6000; // How long a deletion can be undone, in milliseconds.
 let today = dateOf(new Date());
 // What the PC overview shows, and what the transactions list shows. An empty kind means everything.
 const shown = { kind: 'day', date: today, table: false }, filter = { kind: '', date: today };
@@ -18,21 +19,30 @@ const menuButton = `<button class="round menu-button" data-act="menu" aria-label
 const STEPS = [
   { field: 'name', ask: 'What was the expense?', type: 'text', hint: 'Lunch at Jollibee' },
   { field: 'amount', ask: 'How much was it?', type: 'amount' },
-  { field: 'category', ask: 'What category?', type: 'pick', options: () => choices(CATEGORIES, expenses, 'category'), hint: 'Type a category' },
-  { field: 'payment', ask: 'How did you pay?', type: 'pick', options: () => choices(PAYMENTS, expenses, 'payment'), hint: 'Type a mode of payment' },
+  { field: 'category', ask: 'What category?', type: 'pick', options: () => optionsOf('category'), hint: 'Type a category' },
+  { field: 'payment', ask: 'How did you pay?', type: 'pick', options: () => optionsOf('payment'), hint: 'Type a mode of payment' },
   { field: 'photo', ask: 'Add a picture?', type: 'photo' },
 ];
 
 // Drawn at once, inside the tap, so that phones open the keyboard for the next question.
+const optionsOf = field => choices(field === 'category' ? CATEGORIES : PAYMENTS, expenses, field, lists()[field]);
 const go = hash => { history.pushState(null, '', hash); render(); };
 const replace = hash => { history.replaceState(null, '', hash); render(); };
-function toast(text) {
+function toast(text, undo) {
   toastBox.textContent = text;
+  toastBox.classList.toggle('undo', !!undo);
+  if (undo) {
+    const b = document.createElement('button');
+    b.textContent = 'Undo';
+    b.onclick = () => { toastBox.classList.remove('on'); undo(); };
+    toastBox.append(b);
+  }
   toastBox.classList.add('on');
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => toastBox.classList.remove('on'), 3500);
+  toast.timer = setTimeout(() => toastBox.classList.remove('on'), undo ? HOLD : 3500);
 }
 
+const OTHER = '\u2026other', ACTS = 156, MANAGE = { categories: 'category', payments: 'payment' };
 let menuOpen = false, visited = false;
 const themes = [...document.querySelectorAll('meta[name=theme-color]')].map(m => [m, m.content]);
 
@@ -43,13 +53,14 @@ const themes = [...document.querySelectorAll('meta[name=theme-color]')].map(m =>
 function syncNote() {
   const waiting = expenses.filter(t => t.waiting).length;
   if (!connection()) return `<a class="note" href="#/settings"><span><b>Connect Google Sheets</b>Expenses are saved only on this device for now.</span>${icon('right')}</a>`;
+  if (outdated) return `<a class="note" href="https://github.com/shinobiryy/expense-tracker#update-the-script" target="_blank" rel="noopener"><span><b>Update the script in your sheet</b>Your edits, deletions and lists are kept on this device until you do. Tap to see how.</span>${icon('right')}</a>`;
   if (syncError) return `<button class="note bad" data-act="sync"><span><b>Not synced${waiting ? `, ${waiting} waiting` : ''}</b>${esc(syncError)} Tap to try again.</span></button>`;
   return '';
 }
 
 function showSyncStatus() {
   const waiting = expenses.filter(t => t.waiting).length;
-  const text = !connection() ? 'Saved on this device' : syncing ? 'Syncing…' : syncError ? 'Not synced' : waiting ? `${waiting} waiting to sync` : 'Synced with Google Sheets';
+  const text = !connection() ? 'Saved on this device' : syncing ? 'Syncing…' : syncError || outdated ? 'Not synced' : waiting ? `${waiting} waiting to sync` : 'Synced with Google Sheets';
   document.querySelectorAll('[data-sync]').forEach(el => { if (el.textContent !== text) el.textContent = text; });
   // On the phone's home screen, speak up only when something is not in the sheet yet.
   const quiet = view.querySelector('.today [data-sync]');
@@ -58,7 +69,7 @@ function showSyncStatus() {
 
 /** A list of expenses. `dated` shows the day in each row, for lists that are not grouped by day. */
 function rows(list, dated, current) {
-  return `<ul class="rows">${list.map(t => `<li><a id="t-${esc(t.id)}" href="#/t/${encodeURIComponent(t.id)}" ${t.id === current ? 'aria-current="true"' : ''}><span class="tile">${iconFor(t.category)}</span>
+  return `<ul class="rows">${list.map(t => `<li data-id="${esc(t.id)}"><div class="acts"><button data-act="edit">${icon('edit')}Edit</button><button class="danger" data-act="delete">${icon('trash')}Delete</button></div><a draggable="false" id="t-${esc(t.id)}" href="#/t/${encodeURIComponent(t.id)}" ${t.id === current ? 'aria-current="true"' : ''}><span class="tile">${iconFor(t.category)}</span>
     <span class="what"><b>${esc(t.name)}</b><small>${esc([t.category, t.payment].filter(Boolean).join(' · '))}</small></span>
     <span class="much"><b>${peso(t.amount)}</b><small>${t.waiting ? 'Waiting to sync' : dated ? esc([showDate(t.date), showTime(t.time)].filter(Boolean).join(', ')) : showTime(t.time)}</small></span></a></li>`).join('')}</ul>`;
 }
@@ -132,7 +143,38 @@ function detail(id) {
     ['Google Sheets', t.waiting ? 'Waiting to sync' : 'Saved']];
   return `${back}<article class="detail"><span class="tile large">${iconFor(t.category)}</span><h1>${esc(t.name)}</h1><p class="hero">${peso(t.amount)}</p>
     <dl class="lines">${lines.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v || 'Not set')}</dd></div>`).join('')}</dl>
-    ${t.hasPhoto ? '<div id="photo"><p class="muted">Loading picture…</p></div>' : ''}</article>`;
+    <div class="buttons" data-id="${esc(t.id)}"><button class="soft" data-act="edit">${icon('edit')}Edit</button><button class="soft danger" data-act="delete">${icon('trash')}Delete</button></div>
+    ${t.hasPhoto ? '<div id="photo" class="photo"><p class="muted">Loading picture…</p></div>' : ''}</article>`;
+}
+
+/** All fields of one expense on one page. Typing is kept in the draft, so a new picture does not lose it. */
+function editor() {
+  const d = draft, pick = (field, label) => {
+    const options = optionsOf(field), value = d[field];
+    if (value && !options.includes(value)) options.push(value);
+    return `<label>${label}<select name="${field}">${value ? '' : '<option value="">Not set</option>'}${options.map(o => `<option ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('')}<option value="${OTHER}">Others…</option></select></label>
+      <input name="${field}Other" aria-label="Other ${label.toLowerCase()}" placeholder="Type it here" maxlength="60" autocomplete="off" hidden>`;
+  };
+  const kept = d.hasPhoto && !d.photoEdit, any = kept || d.photo;
+  return `<div class="panel"><div class="top"><button class="round" data-act="cancel" aria-label="Cancel">${icon('close')}</button><h1 id="ask">Edit expense</h1><span class="round ghost"></span></div>
+    <form data-form="edit" class="edit"><label class="amount"><span aria-hidden="true">₱</span><input name="amount" aria-label="Amount" value="${esc(d.amount)}" autocomplete="off" inputmode="decimal" data-amount placeholder="0"></label>
+    <label>Expense<input name="name" value="${esc(d.name)}" maxlength="120" autocomplete="off"></label>
+    ${pick('category', 'Category')}${pick('payment', 'Mode of payment')}
+    <div class="two"><label>Date<input type="date" name="date" value="${esc(d.date)}"></label><label>Time<input type="time" name="time" value="${esc(d.time)}"></label></div>
+    <div class="picture">${any ? `<div id="edit-photo" class="photo">${d.photo ? `<img src="${esc(d.photo)}" alt="Your picture">` : '<p class="muted">Loading picture…</p>'}</div>` : ''}
+    <div class="buttons"><button type="button" class="soft" data-act="camera">${icon('camera')}${any ? 'Retake' : 'Camera'}</button><button type="button" class="soft" data-act="choose">${icon('image')}Choose picture</button>${any ? '<button type="button" class="plain" data-act="no-photo">Remove picture</button>' : ''}</div></div>
+    <input type="file" accept="image/*" data-file id="choose-file" hidden><input type="file" accept="image/*" capture="environment" data-file id="native-camera" hidden>
+    <p class="error" role="alert"></p><button class="main">Save changes</button></form></div>`;
+}
+
+/** The page where categories or modes of payment are added and removed. */
+function manage(field) {
+  const items = optionsOf(field), one = field === 'category' ? 'category' : 'mode of payment';
+  return `<header class="page-head">${menuButton}<h1>${field === 'category' ? 'Categories' : 'Modes of payment'}</h1></header>${syncNote()}
+    <div class="manage" data-field="${field}"><form data-form="list" class="add-item"><input id="new-item" name="v" aria-label="New ${one}" placeholder="New ${one}" maxlength="60" autocomplete="off"><button class="main">Add</button></form>
+    <p class="error" role="alert"></p>
+    <ul class="items">${items.map(n => { const used = expenses.filter(t => t[field]?.trim().toLowerCase() === n.toLowerCase()).length; return `<li><span class="tile">${iconFor(n, field)}</span><span class="what"><b>${esc(n)}</b><small>${used ? `${used} ${used === 1 ? 'expense' : 'expenses'}` : 'Not used yet'}</small></span><button class="round" data-act="remove-item" data-name="${esc(n)}" aria-label="Delete ${esc(n)}">${icon('trash')}</button></li>`; }).join('')}</ul>
+    <p class="muted small">Deleting one only removes the button. Past expenses keep it.</p></div>`;
 }
 
 function settings(link) {
@@ -155,6 +197,7 @@ function paint(html) {
   if (html === painted) return false;
   const old = document.activeElement, id = view.contains(old) && old.id, caret = id === 'search' ? old.selectionStart : null;
   painted = html;
+  openRow = null;
   view.innerHTML = html;
   place(view);
   const same = id && document.getElementById(id);
@@ -163,8 +206,17 @@ function paint(html) {
 }
 
 function render() {
-  const route = location.hash.slice(1) || '/', [, page, arg] = route.split('/'), moved = route !== lastRoute, asking = page === 'add';
-  if (asking) {
+  const route = location.hash.slice(1) || '/', [, page, arg] = route.split('/'), moved = route !== lastRoute, asking = page === 'add' || page === 'edit';
+  if (page === 'edit') {
+    const id = decodeURIComponent(arg || ''), t = expenses.find(t => t.id === id);
+    if (!t) return replace('#/');
+    if (draft?.editing !== id) draft = { editing: id, name: t.name, amount: typeAmount(t.amount ? String(t.amount) : '').text, category: t.category, payment: t.payment, date: t.date, time: t.time, hasPhoto: t.hasPhoto };
+    renderId++;
+    stopCamera();
+    sheet.innerHTML = editor();
+    fitAmount();
+    if (t.hasPhoto && !draft.photoEdit) loadPhoto(id, renderId, '#edit-photo');
+  } else if (asking) {
     const n = Number(arg);
     if (!draft || !STEPS[n]) return replace('#/');
     // A reload or a jump forward cannot skip a question.
@@ -178,15 +230,15 @@ function render() {
     stopCamera();
     if (page === 'transactions') filter.kind = KINDS.includes(arg) ? arg : '';
     const id = page === 't' ? decodeURIComponent(arg || '') : '';
-    const fresh = paint(page === 'transactions' || (id && wide.matches) ? transactions(id) : id ? detail(id) : page === 'settings' ? settings() : page === 'connect' ? settings(`#${route}`) : home());
+    const fresh = paint(page === 'transactions' || (id && wide.matches) ? transactions(id) : id ? detail(id) : page === 'settings' ? settings() : MANAGE[page] ? manage(MANAGE[page]) : page === 'connect' ? settings(`#${route}`) : home());
     if (fresh || moved) { renderId++; if (id) loadPhoto(id, renderId); }
-    const at = { transactions: `#/transactions${filter.kind && `/${filter.kind}`}`, settings: '#/settings', connect: '#/settings' }[page === 't' ? 'transactions' : page] || '#/';
+    const at = { transactions: `#/transactions${filter.kind && `/${filter.kind}`}`, settings: '#/settings', connect: '#/settings', categories: '#/categories', payments: '#/payments' }[page === 't' ? 'transactions' : page] || '#/';
     document.querySelectorAll('#nav a').forEach(a => a.getAttribute('href') === at ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   }
   sheet.hidden = !asking;
   if (!asking) sheet.innerHTML = '';
   document.body.classList.toggle('asking', asking);
-  document.body.classList.toggle('no-add', page === 'settings' || page === 'connect');
+  document.body.classList.toggle('no-add', page === 'settings' || page === 'connect' || !!MANAGE[page]);
   setMenu(moved || asking ? false : menuOpen);
   const green = !asking && !wide.matches && !!view.querySelector('.today');
   themes.forEach(([meta, color]) => { meta.content = green ? '#114d39' : color; });
@@ -194,7 +246,7 @@ function render() {
   if (moved) {
     const beside = wide.matches && page === 't' && /^\/(t\/|transactions)/.test(lastRoute || '');
     if (asking) { sheet.scrollTop = 0; (sheet.querySelector('[autofocus]') || sheet).focus(); }
-    else if (!beside) { if (!/^\/add/.test(lastRoute || '')) scrollTo(0, 0); if (!view.contains(document.activeElement)) view.focus({ preventScroll: true }); }
+    else if (!beside) { if (!/^\/(add|edit)/.test(lastRoute || '')) scrollTo(0, 0); if (!view.contains(document.activeElement)) view.focus({ preventScroll: true }); }
   }
   if (moved && lastRoute !== null) visited = true;
   lastRoute = route;
@@ -215,26 +267,42 @@ function setMenu(open) {
 }
 
 // The menu follows the finger. A swipe may start anywhere, because phones use the very edge to go back.
-let swipe = null;
+let swipe = null, openRow = null;
+const slide = (li, x) => { li.querySelector('a').style.transform = x ? `translateX(${-x}px)` : ''; li.querySelector('.acts').style.width = `${x}px`; };
+function closeRow() { if (openRow) { slide(openRow, 0); openRow.classList.remove('open'); openRow = null; } }
 document.addEventListener('touchstart', e => {
-  swipe = wide.matches || !sheet.hidden || e.touches.length > 1 || e.target.closest('input') ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY, from: menuOpen, at: e.timeStamp };
+  swipe = wide.matches || !sheet.hidden || e.touches.length > 1 || e.target.closest('input') ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY, from: menuOpen, at: e.timeStamp, row: menuOpen ? null : e.target.closest('.rows li') };
+  if (openRow && !openRow.contains(e.target)) closeRow();
 }, { passive: true });
 document.addEventListener('touchmove', e => {
   if (!swipe) return;
   const dx = e.touches[0].clientX - swipe.x, dy = e.touches[0].clientY - swipe.y, nav = $('#nav'), width = nav.offsetWidth;
   if (!swipe.on) {
     if (Math.hypot(dx, dy) < 10) return;
-    if (Math.abs(dx) < Math.abs(dy) * 1.2 || dx > 0 === swipe.from) { swipe = null; return; }
+    if (Math.abs(dx) < Math.abs(dy) * 1.2) { swipe = null; return; }
+    // Left on a row shows Edit and Delete. Right on such a row hides them, and anywhere else opens the menu.
+    const row = swipe.row && (dx < 0 || swipe.row === openRow) ? swipe.row : null;
+    if (!row && dx > 0 === swipe.from) { swipe = null; return; }
     swipe.on = true;
+    swipe.row = row;
+    if (row) { swipe.start = row === openRow ? ACTS : 0; row.classList.add('sliding'); }
+    else
     document.body.classList.add('dragging');
   }
   swipe.dx = dx;
+  if (swipe.row) return slide(swipe.row, Math.max(0, Math.min(ACTS + 20, swipe.start - dx)));
   const shown = Math.max(0, Math.min(1, (swipe.from ? 1 : 0) + dx / width));
   nav.style.transform = `translateX(${(shown - 1) * 100}%)`;
   $('#scrim').style.opacity = shown;
 }, { passive: true });
 for (const type of ['touchend', 'touchcancel']) document.addEventListener(type, e => {
-  if (swipe?.on) {
+  if (swipe?.on && swipe.row) {
+    const li = swipe.row, open = type === 'touchend' && (swipe.start ? swipe.dx < 40 : swipe.dx < -50);
+    li.classList.remove('sliding');
+    slide(li, open ? ACTS : 0);
+    li.classList.toggle('open', open);
+    openRow = open ? li : null;
+  } else if (swipe?.on) {
     document.body.classList.remove('dragging');
     const far = Math.abs(swipe.dx) > $('#nav').offsetWidth * .35 || Math.abs(swipe.dx) / (e.timeStamp - swipe.at) > .4;
     setMenu(type === 'touchend' && far ? swipe.dx > 0 : swipe.from);
@@ -250,7 +318,7 @@ function fitAmount() {
   i.parentNode.classList.toggle('long', i.value.length > 9);
 }
 
-async function loadPhoto(id, current) {
+async function loadPhoto(id, current, into = '#photo') {
   const t = expenses.find(t => t.id === id);
   if (!t?.hasPhoto) return;
   let html;
@@ -259,15 +327,15 @@ async function loadPhoto(id, current) {
     if (!data) { data = (await call('photo', { id })).photo; await db.putPhoto(id, data); }
     html = `<img src="${esc(data)}" alt="Picture of ${esc(t.name)}">`;
   } catch (e) { html = `<p class="error">The picture could not be loaded. ${esc(e.message)}</p>`; }
-  if (current === renderId && $('#photo')) $('#photo').innerHTML = html;
+  if (current === renderId && $(into)) $(into).innerHTML = html;
 }
 
 // ---------- Data ----------
 
 /** Redraws only screens that show stored data, so typing is never interrupted. */
 async function refresh() {
-  expenses = await db.all();
-  if (/^#?\/?(transactions(\/\w+)?|t\/.*)?$/.test(location.hash) || (location.hash === '#/settings' && connection())) render();
+  expenses = (await db.all()).filter(t => t.waiting !== 'delete');
+  if (/^#?\/?(transactions(\/\w+)?|t\/.*|categories|payments)?$/.test(location.hash) || (location.hash === '#/settings' && connection())) render();
   else showSyncStatus();
 }
 
@@ -281,10 +349,14 @@ function newDay() {
 }
 
 async function runSync() {
-  if (!connection()) return;
+  if (!connection()) {
+    // Never sent, so nothing has to be removed from a sheet.
+    for (const t of await db.all()) if (t.waiting === 'delete' && t.was === true && t.hold <= Date.now()) await db.remove(t.id);
+    return;
+  }
   syncing = true; syncError = '';
   await refresh();
-  try { await sync(refresh); } catch (e) { syncError = e.message; }
+  try { await sync(refresh); outdated = false; } catch (e) { outdated = !!e.outdated; syncError = e.outdated ? '' : e.message; }
   syncing = false;
   await refresh();
 }
@@ -295,9 +367,69 @@ function answer(value) {
   go(`#/add/${n + 1}`);
 }
 
+/** Something typed that was deleted from the list before comes back to it. */
+function remember(field, value) {
+  if (value && !optionsOf(field).some(o => o.toLowerCase() === value.toLowerCase())) changeList(field, value, true);
+}
+
+/** Uses the spelling that is already in the list: "food" becomes "Food". */
+const spelled = (field, value) => optionsOf(field).find(o => o.toLowerCase() === value.toLowerCase()) || value;
+
+function leaveEditor() {
+  const id = draft.editing;
+  draft = null;
+  if (visited) history.back(); else replace(`#/t/${encodeURIComponent(id)}`);
+}
+
+function readEditor(form) {
+  for (const f of ['amount', 'name', 'date', 'time']) draft[f] = form[f].value;
+  for (const f of ['category', 'payment']) {
+    const other = form[`${f}Other`], typing = form[f].value === OTHER;
+    if (typing && other.hidden) { other.hidden = false; other.focus(); } else if (!typing) other.hidden = true;
+    draft[f] = typing ? other.value.trim() : form[f].value;
+  }
+}
+
+async function saveEdit(form) {
+  readEditor(form);
+  const { editing: id, photo, photoEdit, amount, hasPhoto, ...rest } = draft, error = form.querySelector('.error'), value = parseAmount(amount);
+  rest.name = rest.name.trim();
+  const problem = !value ? ['amount', 'Enter an amount, like 150 or 99.50.'] : !rest.name ? ['name', 'Type what the expense was.'] : !/^\d{4}-\d\d-\d\d$/.test(rest.date) ? ['date', 'Choose a date.']
+    : ['category', 'payment'].map(f => form[f].value === OTHER && !rest[f] && [`${f}Other`, `Type the ${f === 'category' ? 'category' : 'mode of payment'}.`]).find(Boolean);
+  if (problem) { error.textContent = problem[1]; return form[problem[0]].focus(); }
+  const now = (await db.all()).find(t => t.id === id && t.waiting !== 'delete');
+  if (!now) { toast('This expense is no longer in your sheet.'); return leaveEditor(); }
+  for (const f of ['category', 'payment']) if (rest[f]) { rest[f] = spelled(f, rest[f]); remember(f, rest[f]); }
+  try {
+    await db.update({ ...now, ...rest, amount: value, hasPhoto: photoEdit ? photoEdit === 'new' : now.hasPhoto, ...(photoEdit && { photoEdit }), rev: crypto.randomUUID(), waiting: now.waiting || 'edit' }, photo);
+  } catch { return toast('Could not save on this device. Check that it has free space.'); }
+  toast('Changes saved');
+  await refresh();
+  leaveEditor();
+  runSync();
+}
+
+async function removeExpense(id) {
+  const t = expenses.find(t => t.id === id);
+  if (!t) return;
+  await db.update({ ...t, waiting: 'delete', was: t.waiting || null, hold: Date.now() + HOLD });
+  if (location.hash.startsWith('#/t/')) { if (wide.matches) replace(`#/transactions${filter.kind && `/${filter.kind}`}`); else actions.list(); }
+  await refresh();
+  const timer = setTimeout(runSync, HOLD + 200);
+  toast(`${t.name} deleted`, async () => {
+    clearTimeout(timer);
+    const now = (await db.all()).find(x => x.id === id);
+    if (now?.waiting !== 'delete') return toast('It was already deleted from your sheet.');
+    await db.update(t);
+    await refresh();
+    runSync();
+  });
+}
+
 async function save(button) {
   button.disabled = true;
-  const now = new Date(), { photo, ...fields } = draft;
+  const now = new Date(), { photo, photoEdit, ...fields } = draft;
+  for (const f of ['category', 'payment']) { fields[f] = spelled(f, fields[f]); remember(f, fields[f]); }
   try {
     await db.add({ id: crypto.randomUUID(), date: dateOf(now), time: timeOf(now), ...fields, hasPhoto: !!photo, waiting: true, order: now.getTime() }, photo);
   } catch {
@@ -324,7 +456,7 @@ function shrink(source, width, height) {
 async function usePicture(file) {
   const url = URL.createObjectURL(file), img = new Image();
   img.src = url;
-  try { await img.decode(); if (draft) { draft.photo = shrink(img, img.naturalWidth, img.naturalHeight); render(); } }
+  try { await img.decode(); if (draft) { draft.photo = shrink(img, img.naturalWidth, img.naturalHeight); draft.photoEdit = 'new'; render(); } }
   catch { toast('That file could not be opened as a picture.'); }
   URL.revokeObjectURL(url);
 }
@@ -358,6 +490,7 @@ function snap() {
   const v = document.querySelector('#camera video');
   if (!v.videoWidth) return;
   draft.photo = shrink(v, v.videoWidth, v.videoHeight);
+  draft.photoEdit = 'new';
   render();
 }
 
@@ -366,7 +499,26 @@ function snap() {
 const actions = {
   start() { draft = {}; go('#/add/0'); },
   back() { history.back(); },
-  cancel() { draft = null; replace('#/'); },
+  cancel() { if (draft.editing) return leaveEditor(); draft = null; replace('#/'); },
+  edit(b) {
+    const { id } = b.closest('[data-id]').dataset;
+    if (id.startsWith('row-')) return toast('Update the script in your sheet first, then sync.');
+    closeRow();
+    go(`#/edit/${encodeURIComponent(id)}`);
+  },
+  delete(b) {
+    const { id } = b.closest('[data-id]').dataset;
+    if (id.startsWith('row-')) return toast('Update the script in your sheet first, then sync.');
+    closeRow();
+    removeExpense(id);
+  },
+  'remove-item'(b) {
+    const { field } = b.closest('[data-field]').dataset, { name } = b.dataset;
+    changeList(field, name, false);
+    render(); $('#new-item').focus({ preventScroll: true });
+    const timer = setTimeout(runSync, HOLD);
+    toast(`${name} deleted`, () => { clearTimeout(timer); changeList(field, name, true); render(); runSync(); });
+  },
   list() { visited ? history.back() : go('#/transactions'); },
   menu() { setMenu(true); },
   'menu-close'() { setMenu(false); },
@@ -384,7 +536,7 @@ const actions = {
   },
   camera: openCamera, snap, save, sync: runSync,
   'close-camera': stopCamera,
-  'no-photo'() { delete draft.photo; render(); },
+  'no-photo'() { delete draft.photo; draft.photoEdit = 'removed'; render(); },
   async copy() {
     const link = connectLink(location.href.split('#')[0], connection());
     try { await navigator.clipboard.writeText(link); toast('Link copied'); } catch { prompt('Copy this link:', link); }
@@ -397,6 +549,8 @@ const actions = {
 };
 
 document.addEventListener('click', e => {
+  // A tap on a row that shows its buttons only puts it back.
+  if (openRow && !e.target.closest('.acts')) { if (openRow.contains(e.target)) e.preventDefault(); closeRow(); }
   // Links in the menu always start from today, and close it even when that page is already open.
   if (e.target.closest('#nav a')) { filter.date = today; if (e.target.closest('#nav a').getAttribute('href') === location.hash) { setMenu(false); render(); } }
   if (e.target.id === 'tx-date') try { e.target.showPicker(); } catch { /* The phone opens its own picker. */ }
@@ -433,6 +587,17 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (stream
 document.addEventListener('submit', async e => {
   e.preventDefault();
   const form = e.target, error = form.querySelector('.error');
+  if (form.dataset.form === 'edit') return saveEdit(form);
+  if (form.dataset.form === 'list') {
+    const { field } = form.parentNode.dataset, name = form.v.value.trim(), problem = form.parentNode.querySelector('.error');
+    const taken = name && optionsOf(field).find(o => o.toLowerCase() === name.toLowerCase());
+    problem.textContent = !name ? 'Type a name first.' : taken ? `${taken} is already in the list.` : '';
+    if (!name || taken) return form.v.focus();
+    changeList(field, name, true);
+    render(); $('#new-item').value = ''; $('#new-item').focus();
+    toast(`${name} added`);
+    return runSync();
+  }
   if (form.dataset.form === 'step') {
     const raw = form.v.value.trim(), amount = location.hash === '#/add/1', value = amount ? parseAmount(raw) : raw;
     if (value) return answer(value);
@@ -452,6 +617,7 @@ document.addEventListener('submit', async e => {
   } catch (err) { error.textContent = err.message; button.disabled = false; button.textContent = 'Connect'; }
 });
 
+for (const type of ['input', 'change']) sheet.addEventListener(type, e => { const f = e.target.closest('[data-form=edit]'); if (f && draft?.editing && !e.target.matches('[data-file]')) readEditor(f); });
 addEventListener('hashchange', render);
 wide.addEventListener('change', render);
 addEventListener('online', runSync);

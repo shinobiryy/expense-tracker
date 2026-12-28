@@ -21,6 +21,14 @@ Do this once, on a PC. It takes a few minutes.
 
 "Anyone" means the app can reach the script without a Google login. The script still refuses every request without your passcode, and your sheet stays private.
 
+### Update the script
+
+Do this when the app says the script in your sheet needs an update. Your link and your passcode stay the same.
+
+1. Open your sheet, choose **Extensions > Apps Script**, and copy your passcode from near the top.
+2. Replace all the code with the current [`google/Code.gs`](google/Code.gs), and put your passcode back in place of `CHANGE-ME`. Press **Ctrl+S**.
+3. Choose **Deploy > Manage deployments**, click the pencil, set **Version** to **New version**, and click **Deploy**. Do not make a new deployment, because that changes the link.
+
 ### Your other devices
 
 On the connected device, open **Settings > Copy link for another device** and send the link to yourself. It contains your passcode, so do not share it. On an iPhone, add the app to the Home Screen first, open it from there, and paste the link in **Settings**.
@@ -28,8 +36,9 @@ On the connected device, open **Settings > Copy link for another device** and se
 ## Good to know
 
 - Expenses go to a tab named **Expenses**. Pictures go to a private Drive folder named **Expense Tracker Photos**.
-- To correct or delete an expense, change its row in the sheet. The app shows it at the next sync. Keep the columns in their order.
-- Categories and modes of payment that you type are offered as buttons next time.
+- Swipe an expense to the left to edit or delete it, or open it and use the buttons there. You can also change its row in the sheet. Keep the columns in their order.
+- Deleting an expense also moves its picture to the Drive trash.
+- **Categories** and **Modes of payment** in the menu add or delete the buttons you choose from. Ones that you type while adding an expense are offered next time too.
 - Until an expense is synced, it exists only on that device. Do not clear the browser data before then.
 - After changing the script, use **Deploy > Manage deployments > Edit > New version**, so the link stays the same.
 

@@ -1,6 +1,6 @@
 // Talks to the Apps Script inside the user's own Google Sheet.
 import * as db from './db.js';
-import { time24 } from './logic.js';
+import { applyOps, time24 } from './logic.js';
 
 const KEY = 'expense-connection';
 export const connection = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
@@ -16,29 +16,52 @@ export async function call(action, data = {}, c = connection()) {
   }
   let out;
   try { out = JSON.parse(await res.text()); } catch { throw new Error('Google sent an unexpected answer. Check the web app link.'); }
+  if (out.error === 'Unknown action.') throw Object.assign(new Error('The script in your sheet is an older version.'), { outdated: true });
   if (!out.ok) throw new Error(out.error || 'Google Sheets reported a problem.');
   return out;
 }
 
+// The user's own categories and modes of payment: what the sheet has, plus changes not sent yet.
+const LISTS = 'expense-lists';
+const stored = () => { try { return JSON.parse(localStorage.getItem(LISTS)) || { base: {}, ops: [] }; } catch { return { base: {}, ops: [] }; } };
+const store = s => localStorage.setItem(LISTS, JSON.stringify(s));
+export const lists = () => { const s = stored(); return applyOps(s.base, s.ops); };
+export const changeList = (field, name, add) => { const s = stored(); s.ops.push({ field, name, add }); store(s); };
+
+async function syncLists(base) {
+  const { ops } = stored();
+  if (!base) { if (ops.length) await call('lists', {}); return; } // An older script: this reports it.
+  if (ops.length) { base = applyOps(base, ops); await call('lists', { lists: base }); }
+  store({ base, ops: stored().ops.slice(ops.length) });
+}
+
+async function send(t) {
+  if (t.waiting === 'delete') { await call('delete', { id: t.id }); return db.remove(t.id); }
+  const { waiting, order, rev, ...expense } = t;
+  const photo = t.hasPhoto && (waiting === true || t.photoEdit === 'new') ? await db.getPhoto(t.id) : null;
+  const { photoUrl, missing } = await call(waiting === true ? 'add' : 'update', { expense, photo });
+  return missing ? db.remove(t.id) : db.settle(t, photoUrl);
+}
+
 let running = null, again = false;
-/** Sends waiting expenses, then reads the sheet. Calls made while one is running share one extra round. */
+/** Sends waiting changes, then reads the sheet. Calls made while one is running share one extra round. */
 export function sync(changed) {
   if (!connection()) return Promise.resolve();
   if (running) { again = true; return running; }
   running = (async () => {
+    let outdated;
+    // With an older script in the sheet, adding and reading still work.
+    const attempt = async work => { try { await work(); } catch (e) { if (!e.outdated) throw e; outdated = e; } };
     do {
       again = false;
-      for (const t of (await db.all()).filter(t => t.waiting)) {
-        const { waiting, order, ...expense } = t;
-        const photo = t.hasPhoto ? await db.getPhoto(t.id) : null;
-        const { photoUrl } = await call('add', { expense, photo });
-        await db.put({ ...expense, photoUrl, order: Number.MAX_SAFE_INTEGER });
-        await changed();
-      }
-      const { rows } = await call('list');
+      // A deletion is held for a moment, so it can be undone.
+      for (const t of (await db.all()).filter(t => t.waiting && !(t.hold > Date.now()))) { await attempt(() => send(t)); await changed(); }
+      const { rows, lists } = await call('list');
       await db.replaceSent(rows.map((r, i) => ({ ...r, amount: Number(r.amount) || 0, time: time24(r.time), hasPhoto: !!r.photoUrl, order: i })));
+      await attempt(() => syncLists(lists));
       await changed();
     } while (again);
+    if (outdated) throw outdated;
   })().finally(() => { running = null; });
   return running;
 }

@@ -24,3 +24,35 @@ test('adds once, lists, and returns the picture', () => {
 test('rejects an incomplete expense', () => {
   assert.equal(send(fakeGoogle(), { action: 'add', expense: { ...expense, amount: 0 } }).ok, false);
 });
+test('edits the row, and swaps or removes its picture', () => {
+  const g = fakeGoogle(), photo = 'data:image/jpeg;base64,/9j/';
+  send(g, { action: 'add', expense: { ...expense, id: 'z' } });
+  const { photoUrl } = send(g, { action: 'add', expense, photo });
+  assert.equal(send(g, { action: 'update', expense: { ...expense, name: '=1+1', amount: 5 } }).photoUrl, photoUrl);
+  let row = send(g, { action: 'list' }).rows[1];
+  assert.deepEqual([row.id, row.name, row.amount, row.photoUrl], ['a1', '=1+1', 5, photoUrl]);
+  const second = send(g, { action: 'update', expense: { ...expense, photoEdit: 'new' }, photo }).photoUrl;
+  assert.notEqual(second, photoUrl); assert.equal(g.state.trashed.length, 1);
+  assert.equal(send(g, { action: 'update', expense: { ...expense, photoEdit: 'removed' } }).photoUrl, '');
+  assert.equal(g.state.trashed.length, 2); assert.equal(g.state.rows.length, 3);
+});
+test('deletes only the right row, and says when an edited one is gone', () => {
+  const g = fakeGoogle();
+  for (const id of ['a', 'b', 'c']) send(g, { action: 'add', expense: { ...expense, id } });
+  assert.equal(send(g, { action: 'delete', id: 'b' }).ok, true); assert.equal(send(g, { action: 'delete', id: 'b' }).ok, true); assert.equal(send(g, { action: 'delete', id: '' }).ok, true);
+  assert.deepEqual(send(g, { action: 'list' }).rows.map(r => r.id), ['a', 'c']);
+  assert.equal(send(g, { action: 'update', expense: { ...expense, id: 'b' } }).missing, true);
+});
+test('rows typed or copied by hand get their own lasting ID', () => {
+  const g = fakeGoogle();
+  send(g, { action: 'add', expense });
+  g.state.rows.push(['2026-12-01', '', 'By hand', 10, '', '', '', ''], [...g.state.rows[1]]);
+  const ids = send(g, { action: 'list' }).rows.map(r => r.id);
+  assert.equal(new Set(ids).size, 3); assert.equal(ids[0], 'a1'); assert.ok(!ids.some(i => i.startsWith('row-')));
+  assert.deepEqual(send(g, { action: 'list' }).rows.map(r => r.id), ids);
+});
+test('keeps the lists', () => {
+  const g = fakeGoogle(), lists = { category: { added: ['Pets'], removed: [] } };
+  assert.deepEqual(send(g, { action: 'list' }).lists, {});
+  send(g, { action: 'lists', lists }); assert.deepEqual(send(g, { action: 'list' }).lists, lists);
+});

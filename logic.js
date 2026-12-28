@@ -70,13 +70,29 @@ export function groupByDate(list) {
 
 export const monthTotal = (list, month) => list.filter(t => t.date?.startsWith(month)).reduce((s, t) => s + t.amount, 0);
 
-/** The standard choices, then ones typed before, without repeats that differ only by case. */
-export function choices(standard, list, field) {
-  const out = [...standard], seen = new Set(standard.map(s => s.toLowerCase()));
-  for (const t of newestFirst(list)) {
-    const v = t[field]?.trim();
-    if (v && !seen.has(v.toLowerCase())) { seen.add(v.toLowerCase()); out.push(v); }
-    if (out.length >= standard.length + 12) break;
+const lower = s => s.trim().toLowerCase();
+
+/** Applies additions and removals to the user's changes: { category: { added, removed }, payment: ... }. */
+export function applyOps(lists, ops) {
+  const out = {};
+  for (const f of ['category', 'payment']) out[f] = { added: [...lists?.[f]?.added || []], removed: [...lists?.[f]?.removed || []] };
+  for (const { field, name, add } of ops) {
+    const l = out[field], key = lower(name);
+    l.added = l.added.filter(n => lower(n) !== key);
+    l.removed = l.removed.filter(n => n !== key);
+    if (add) l.added.push(name.trim()); else l.removed.push(key);
+  }
+  return out;
+}
+
+/** The standard choices, ones the user added, then ones used before. Leaves out what the user removed. */
+export function choices(standard, list, field, { added = [], removed = [] } = {}) {
+  const out = [], seen = new Set(removed);
+  for (const v of [...standard, ...added, ...newestFirst(list).map(t => t[field]?.trim())]) {
+    if (!v || seen.has(lower(v))) continue;
+    seen.add(lower(v));
+    out.push(v);
+    if (out.length >= 60) break;
   }
   return out;
 }
