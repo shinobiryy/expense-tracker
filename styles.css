@@ -55,7 +55,7 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
 #edge-top, #edge-bottom { display: none; }
 
 /* Today comes first on a phone: the amount fills the width. Light falls in from the right, and the green slowly fades into the page. */
-.today { position: relative; isolation: isolate; margin: calc(-24px - env(safe-area-inset-top)) -18px 0; padding: calc(16px + env(safe-area-inset-top)) 22px 150px; min-height: max(420px, 60dvh); display: flex; flex-direction: column; color: #fff; }
+.today { position: relative; isolation: isolate; margin: calc(-24px - env(safe-area-inset-top)) -18px 0; padding: calc(16px + env(safe-area-inset-top)) 22px 150px; min-height: max(400px, 56dvh); display: flex; flex-direction: column; color: #fff; }
 .today::before {
   content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw);
   /* The fade steps through lighter greens. Going straight from the darkest green to the page would look gray. */
@@ -65,12 +65,12 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
 .today .small, .today h1, .also a > span { color: #cbe2d7; }
 .today h1 { font-size: 17px; font-weight: 500; letter-spacing: 0; }
 .label { display: flex; align-items: center; gap: 2px; }
-.today .label { margin-top: auto; padding-top: 26px; }
+.today .label { margin-top: clamp(4px, 3dvh, 28px); }
 .label .sync { margin: 0 0 0 auto; }
 .eye { width: 44px; height: 44px; margin: -6px 0; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
 .eye .icon { width: 22px; height: 22px; }
 .today .eye { color: #cbe2d7; }
-.huge { font-size: 72px; font-weight: 650; line-height: 1.12; letter-spacing: -.04em; margin: 6px 0 auto -2px; padding-bottom: 30px; white-space: nowrap; }
+.huge { font-size: 72px; font-weight: 650; line-height: 1.12; letter-spacing: -.04em; margin: 2px 0 0 -2px; white-space: nowrap; }
 /* Stars sit high in a line of text: lower them to the middle. */
 .stars { transform: translateY(.16em); letter-spacing: .02em; }
 /* Two whole digits pass each other and fade with the distance. Nothing clips them, so they never look cut. */
@@ -79,7 +79,7 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
 .reel .digit { position: absolute; inset: 0; text-align: center; will-change: transform, opacity; }
 .also b { display: block; }
 .also .rolling { white-space: nowrap; }
-.also { display: grid; grid-template-columns: 1fr 1fr; }
+.also { margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; }
 .also a { padding: 4px 0; color: #fff; min-width: 0; }
 .also a + a { padding-left: 20px; border-left: 1px solid rgb(255 255 255 / .16); }
 .also a > span { display: block; font-size: 14px; }

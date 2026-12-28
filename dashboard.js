@@ -62,10 +62,12 @@ export function dashboard(all, { kind, date, table }, note, rows, eye) {
 export function place(root) {
   for (const [key, prop] of [['height', 'height'], ['width', 'width'], ['bottom', 'bottom']])
     root.querySelectorAll(`[data-${key}]`).forEach(el => { el.style[prop] = `${el.dataset[key]}%`; });
-  // The amount is as large as the screen allows: digits are about twice as wide as commas.
+  // The amount fills the width of the screen, measured in the font this device really uses.
   root.querySelectorAll('[data-fit]').forEach(el => {
-    const ems = [...el.dataset.fit].reduce((w, c) => w + (/[.,]/.test(c) ? .27 : .6), 0);
-    el.style.fontSize = `min(116px, calc((100vw - 44px) / ${ems.toFixed(2)}))`;
+    const pen = document.createElement('canvas').getContext('2d'), { fontWeight, fontFamily } = getComputedStyle(el);
+    pen.font = `${fontWeight} 100px ${fontFamily}`;
+    const ems = pen.measureText(el.dataset.fit).width / 100 - .04 * el.dataset.fit.length; // Letters are set .04em closer together.
+    el.style.fontSize = `min(124px, calc((100vw - 48px) / ${ems.toFixed(3)}))`;
   });
 }
 
