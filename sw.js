@@ -1,6 +1,6 @@
 // Network first, so updates arrive on the next open. The saved copy is used offline or when the network is slow.
-const CACHE = 'expense-tracker-1';
-const FILES = ['./', 'styles.css', 'app.js', 'logic.js', 'db.js', 'sync.js', 'manifest.json', 'icons/icon-192.png'];
+const CACHE = 'expense-tracker-2';
+const FILES = ['./', 'styles.css', 'app.js', 'logic.js', 'db.js', 'dashboard.js', 'icons.js', 'sync.js', 'manifest.json', 'icons/icon-192.png'];
 
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys()

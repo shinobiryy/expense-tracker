@@ -92,3 +92,95 @@ export function readConnectLink(text) {
     return validUrl(url) && typeof passcode === 'string' ? { url, passcode } : null;
   } catch { return null; }
 }
+
+// ---------- Periods, for the breakdown ----------
+
+export const KINDS = ['day', 'week', 'month', 'year'];
+export const toDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const plus = (s, days) => { const d = toDate(s); d.setDate(d.getDate() + days); return dateOf(d); };
+
+/** The period that holds `date`: start is included, end is not. Weeks start on Sunday. */
+export function period(kind, date) {
+  const d = toDate(date), y = d.getFullYear(), m = d.getMonth();
+  if (kind === 'day') return { start: date, end: plus(date, 1) };
+  if (kind === 'week') { const start = plus(date, -d.getDay()); return { start, end: plus(start, 7) }; }
+  if (kind === 'month') return { start: dateOf(new Date(y, m, 1)), end: dateOf(new Date(y, m + 1, 1)) };
+  return { start: `${y}-01-01`, end: `${y + 1}-01-01` };
+}
+
+/** The first day of the period `n` steps away. */
+export function shift(kind, date, n) {
+  const { start } = period(kind, date), d = toDate(start);
+  if (kind === 'day') return plus(start, n);
+  if (kind === 'week') return plus(start, 7 * n);
+  if (kind === 'month') return dateOf(new Date(d.getFullYear(), d.getMonth() + n, 1));
+  return `${d.getFullYear() + n}-01-01`;
+}
+
+const fmt = (d, o) => d.toLocaleDateString('en-US', o);
+export function periodName(kind, date) {
+  const { start, end } = period(kind, date), d = toDate(start);
+  if (kind === 'day') return fmt(d, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  if (kind === 'month') return fmt(d, { month: 'long', year: 'numeric' });
+  if (kind === 'year') return String(d.getFullYear());
+  const last = toDate(plus(end, -1)), sameYear = last.getFullYear() === d.getFullYear();
+  return `${fmt(d, { month: 'short', day: 'numeric', ...(!sameYear && { year: 'numeric' }) })} – ${fmt(last, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+}
+
+export const within = (list, { start, end }) => list.filter(t => t.date >= start && t.date < end && /^\d{4}-\d\d-\d\d$/.test(t.date));
+export const sum = list => list.reduce((s, t) => s + t.amount, 0);
+
+/** The columns of the chart: hours of a day, days of a week or month, months of a year. */
+export function buckets(kind, date, list) {
+  const { start, end } = period(kind, date), inside = within(list, { start, end }), out = [];
+  const push = (label, name, items, open) => out.push({ label, name, open, total: sum(items), count: items.length });
+  if (kind === 'day') {
+    for (let h = 0; h < 24; h++) push(`${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`, `${showTime(two(h) + ':00')} to ${showTime(two(h) + ':59')}`, inside.filter(t => t.time && Number(t.time.slice(0, 2)) === h));
+  } else if (kind === 'year') {
+    for (let m = 1; m <= 12; m++) { const s = `${start.slice(0, 4)}-${two(m)}`, d = toDate(`${s}-01`); push(fmt(d, { month: 'short' }), fmt(d, { month: 'long', year: 'numeric' }), inside.filter(t => t.date.startsWith(s)), `${s}-01`); }
+  } else {
+    for (let s = start; s < end; s = plus(s, 1)) { const d = toDate(s); push(kind === 'week' ? fmt(d, { weekday: 'short' }) : String(d.getDate()), fmt(d, { weekday: 'long', month: 'long', day: 'numeric' }), inside.filter(t => t.date === s), s); }
+  }
+  return out;
+}
+
+/** Totals per category or mode of payment, largest first. "food" and "Food" count as one. */
+export function breakdown(list, field) {
+  const groups = new Map(), all = sum(list);
+  for (const t of list) {
+    const name = t[field]?.trim() || 'Not set', key = name.toLowerCase();
+    const g = groups.get(key) || { name, total: 0, count: 0 };
+    g.total += t.amount; g.count++;
+    groups.set(key, g);
+  }
+  return [...groups.values()].map(g => ({ ...g, share: all ? g.total / all : 0 })).sort((a, b) => b.total - a.total);
+}
+
+/** The period before. A period still running is compared only up to the same point, so the comparison is fair. */
+export function previousTotal(kind, date, list, now = new Date()) {
+  const cur = period(kind, date), before = period(kind, shift(kind, date, -1)), running = dateOf(now) >= cur.start && dateOf(now) < cur.end;
+  let items = within(list, before);
+  if (running) {
+    const cut = new Date(toDate(before.start).getTime() + (now - toDate(cur.start))), limit = `${dateOf(cut)}T${timeOf(cut)}`;
+    items = items.filter(t => `${t.date}T${t.time || '00:00'}` <= limit);
+  }
+  return { total: sum(items), running };
+}
+
+/** Days of the period that have already happened, for the daily average. */
+export function daysSoFar(kind, date, today = dateOf(new Date())) {
+  const { start, end } = period(kind, date), stop = today >= start && today < end ? plus(today, 1) : end;
+  return Math.round((toDate(stop) - toDate(start)) / 864e5);
+}
+
+/** Round axis steps: 0, 500, 1,000... */
+export function ticks(max) {
+  if (!(max > 0)) return [0];
+  const rough = max / 4, unit = 10 ** Math.floor(Math.log10(rough)), step = [1, 2, 2.5, 5, 10].find(s => s * unit >= rough) * unit;
+  return Array.from({ length: Math.ceil(max / step - 1e-9) + 1 }, (_, i) => i * step);
+}
+
+export const search = (list, q) => {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  return list.filter(t => { const s = `${t.name} ${t.category} ${t.payment}`.toLowerCase(); return words.every(w => s.includes(w)); });
+};

@@ -30,3 +30,23 @@ test('commas appear while typing, and the cursor stays in place', () => {
   assert.deepEqual(l.typeAmount('1934', 2), { text: '1,934', caret: 3 });
   assert.equal(l.typeAmount('0123', 4).caret, 3);
 });
+test('periods and stepping', () => {
+  assert.deepEqual(l.period('week', '2026-12-30'), { start: '2026-12-27', end: '2027-01-03' });
+  assert.deepEqual(l.period('month', '2026-12-30'), { start: '2026-12-01', end: '2027-01-01' });
+  assert.equal(l.shift('month', '2026-03-31', -1), '2026-02-01'); assert.equal(l.shift('day', '2026-12-31', 1), '2027-01-01'); assert.equal(l.shift('year', '2026-05-05', -1), '2025-01-01');
+  assert.equal(l.periodName('week', '2026-12-30'), 'Dec 27, 2026 – Jan 2, 2027');
+  assert.equal(l.daysSoFar('month', '2026-12-01', '2026-12-28'), 28); assert.equal(l.daysSoFar('month', '2026-11-05', '2026-12-28'), 30);
+});
+const some = [{ date: '2026-12-05', time: '09:30', amount: 100, category: 'Food' }, { date: '2026-12-05', time: '', amount: 5, category: 'food' }, { date: '2026-12-31', time: '10:00', amount: 50, category: 'Car' }, { date: '2026-11-20', time: '10:00', amount: 70, category: 'Car' }, { date: '2026-11-02', time: '10:00', amount: 30, category: 'Car' }, { date: 'odd', amount: 9 }];
+test('chart columns add up to the period', () => {
+  for (const [k, n, total] of [['day', 24, 100], ['week', 7, 105], ['month', 31, 155], ['year', 12, 255]]) { const b = l.buckets(k, '2026-12-05', some); assert.equal(b.length, n); assert.equal(l.sum(b.map(x => ({ amount: x.total }))), total, k); }
+});
+test('breakdown merges case, and a running period is compared to the same point', () => {
+  assert.deepEqual(l.breakdown(l.within(some, l.period('month', '2026-12-05')), 'category').map(g => [g.name, g.total]), [['Food', 105], ['Car', 50]]);
+  assert.deepEqual(l.previousTotal('month', '2026-12-05', some, new Date(2026, 11, 10)), { total: 30, running: true });
+  assert.deepEqual(l.previousTotal('month', '2026-12-05', some, new Date(2027, 1, 1)), { total: 100, running: false });
+});
+test('axis steps and search', () => {
+  assert.deepEqual(l.ticks(1700), [0, 500, 1000, 1500, 2000]); assert.deepEqual(l.ticks(0), [0]); assert.ok(l.ticks(0.03).at(-1) >= 0.03);
+  assert.equal(l.search([{ name: 'Lunch', category: 'Food', payment: 'GCash' }], 'food gca').length, 1);
+});
