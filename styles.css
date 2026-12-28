@@ -1,16 +1,16 @@
 :root {
   color-scheme: light dark;
-  --bg: #f5f5f7; --card: #fff; --ink: #1d1d1f; --muted: #66666c; --line: #e4e4e8; --fill: #ececf0; --green: #0b7a4b; --on: #fff; --tint: #e4f1ea; --bar: #0b7a4b; --bad: #b3261e; --badbg: #fcebe9; --btn: linear-gradient(#17694c, #0d4d37); --tile: #ececf0; --glow: 0 10px 26px -8px rgb(9 60 42 / .5); --picked: #fff; --glass: rgb(255 255 255 / .82); --lift: 0 12px 40px rgb(0 0 0 / .16);
+  --bg: #f5f5f7; --card: #fff; --ink: #1d1d1f; --muted: #66666c; --line: #e4e4e8; --fill: #ececf0; --green: #0b7a4b; --on: #fff; --tint: #e4f1ea; --bar: #0b7a4b; --bad: #b3261e; --badbg: #fcebe9; --btn: linear-gradient(#17694c, #0d4d37); --tile: #ececf0; --glow: 0 10px 26px -8px rgb(9 60 42 / .5); --picked: #fff; --fade-1: #1f5b45; --fade-2: #5c9580; --fade-3: #a5c8b9; --fade-4: #dce9e3; --glass: rgb(255 255 255 / .82); --lift: 0 12px 40px rgb(0 0 0 / .16);
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #a1a1a8; --line: #333336; --fill: #2c2c2e; --green: #4fd394; --on: #04200f; --tint: #17362a; --bar: #2fa36c; --bad: #ff9c93; --badbg: #3a1c1a; --btn: linear-gradient(#1a7d58, #125f43); --tile: #242427; --glow: 0 10px 26px -8px rgb(0 0 0 / .8); --picked: #5b5b60; --glass: rgb(28 28 30 / .82); --lift: 0 12px 40px rgb(0 0 0 / .6); }
+  :root { --bg: #000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #a1a1a8; --line: #333336; --fill: #2c2c2e; --green: #4fd394; --on: #04200f; --tint: #17362a; --bar: #2fa36c; --bad: #ff9c93; --badbg: #3a1c1a; --btn: linear-gradient(#1a7d58, #125f43); --tile: #242427; --glow: 0 10px 26px -8px rgb(0 0 0 / .8); --picked: #5b5b60; --fade-1: #08291e; --fade-2: #051b13; --fade-3: #030f0b; --fade-4: #010503; --glass: rgb(28 28 30 / .82); --lift: 0 12px 40px rgb(0 0 0 / .6); }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 /* Scrolling only: no pinch or double-tap zoom. */
 html, body, #sheet, #camera { touch-action: pan-x pan-y; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.4 -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+body { margin: 0; overflow-x: clip; background: var(--bg); color: var(--ink); font: 17px/1.4 -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
 h1, h2, p, dl, dd, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
 h1 { font-size: 32px; line-height: 1.15; font-weight: 700; letter-spacing: -.022em; overflow-wrap: anywhere; text-wrap: balance; }
@@ -49,11 +49,13 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
 .note b { display: block; }
 .note.bad { background: var(--badbg); color: var(--bad); }
 
-/* Today comes first on a phone: the amount fills the width. Light falls in from the right, and the panel floats over the page. */
-.today {
-  margin: calc(-24px - env(safe-area-inset-top)) -18px 32px; padding: calc(16px + env(safe-area-inset-top)) 22px 26px; border-radius: 0 0 36px 36px; color: #fff;
-  background: radial-gradient(90% 70% at 100% 52%, rgb(82 196 146 / .34), transparent 70%), radial-gradient(80% 60% at 0% 100%, rgb(18 110 120 / .3), transparent 70%), linear-gradient(#114d39, #0b3a2a 55%, #072419);
-  box-shadow: inset 0 -1px 0 rgb(255 255 255 / .1), 0 22px 44px -22px rgb(7 36 25 / .6);
+/* Today comes first on a phone: the amount fills the width. Light falls in from the right, and the green slowly fades into the page. */
+.today { position: relative; isolation: isolate; margin: calc(-24px - env(safe-area-inset-top)) -18px 0; padding: calc(16px + env(safe-area-inset-top)) 22px 150px; color: #fff; }
+.today::before {
+  content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw);
+  /* The fade steps through lighter greens. Going straight from the darkest green to the page would look gray. */
+  background: radial-gradient(90% 62% at 100% 42%, rgb(82 196 146 / .34), transparent 70%), radial-gradient(80% 210px at 0% calc(100% - 200px), rgb(18 110 120 / .3), transparent 70%),
+    linear-gradient(#114d39, #0b3a2a calc(100% - 260px), #0a3527 calc(100% - 165px), var(--fade-1) calc(100% - 128px), var(--fade-2) calc(100% - 94px), var(--fade-3) calc(100% - 62px), var(--fade-4) calc(100% - 30px), var(--bg));
 }
 .today .small, .today h1, .also span { color: #cbe2d7; }
 .today .round { background: rgb(255 255 255 / .1); margin-left: -4px; }
@@ -223,7 +225,6 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
   p.card { background: none; padding: 4px; }
   .detail .lines { background: none; padding: 0 4px; }
 }
-@media (min-width: 600px) and (max-width: 959px) { .today { margin-inline: 0; border-radius: 0 0 36px 36px; } }
 
 /* PC */
 @media (min-width: 960px) {
