@@ -1,5 +1,5 @@
 // Pure helpers, no page or network access. Tested in tests/.
-export const CATEGORIES = ['Food', 'Bills', 'Motor', 'Car'];
+export const CATEGORIES = ['Food', 'Bills', 'Gas'];
 export const PAYMENTS = ['GCash', 'Cash', 'BPI', 'EastWest CC', 'UnionBank CC', 'Salmon', 'Atome'];
 
 export const PEOPLE = ['Me', 'Nicole'];
@@ -248,6 +248,8 @@ function share(amount, items, date, end, other = 0) {
 
 /** The same, with the budget of the Salary Strat tab. Entries typed there by hand are in `other`; the app adds what it logged or still has to send. */
 export function salaryToday({ from, end, budget, other }, list, date) {
+  // The budget is for what goes to column P: not Bills or Gas, and what someone else paid only from the day it is settled.
+  list = list.filter(t => !isOwed(t) && !['bills', 'gas'].includes(lower(t.category || ''))).map(t => byOther(t) ? { ...t, date: t.settledDate } : t);
   // On the 14th, before the sheet was reached, the new month starts with the same budget.
   if (date >= end) { ({ start: from, end } = budgetMonth(date)); other = 0; }
   return budget > 0 ? share(budget, within(list, { start: from, end }).filter(t => t.waiting === true || /^(P\d|waiting)/.test(t.logged || '')), date, end, other) : null;

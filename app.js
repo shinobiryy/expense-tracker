@@ -25,14 +25,15 @@ const menuButton = `<button class="menu-button" data-act="menu">Menu</button>`; 
 const STEPS = [
   { field: 'name', ask: 'What was the expense?', type: 'text', hint: 'Lunch at Jollibee' },
   { field: 'amount', ask: 'How much was it?', type: 'amount' },
-  { field: 'category', ask: 'What category?', type: 'pick', options: () => optionsOf('category'), hint: 'Type a category' },
+  { field: 'category', ask: 'What category?', type: 'pick', options: () => CATEGORIES, fixed: true },
   { field: 'payment', ask: 'How did you pay?', type: 'pick', options: () => optionsOf('payment'), hint: 'Type a mode of payment' },
   { field: 'paidBy', ask: 'Who paid?', type: 'pick', options: () => optionsOf('paidBy'), hint: 'Type a name' },
   { field: 'photo', ask: 'Add a picture?', type: 'photo' },
 ];
 
 // Drawn at once, inside the tap, so that phones open the keyboard for the next question.
-const optionsOf = field => choices({ category: CATEGORIES, payment: PAYMENTS, paidBy: PEOPLE }[field], expenses, field, lists()[field]);
+// The categories are fixed: each has its own column in the Salary Strat tab.
+const optionsOf = field => field === 'category' ? CATEGORIES : choices({ category: CATEGORIES, payment: PAYMENTS, paidBy: PEOPLE }[field], expenses, field, lists()[field]);
 const go = hash => { history.pushState(null, '', hash); render(); };
 const replace = hash => { history.replaceState(null, '', hash); render(); };
 function toast(text, undo) {
@@ -49,7 +50,7 @@ function toast(text, undo) {
   toast.timer = setTimeout(() => toastBox.classList.remove('on'), undo ? HOLD : 3500);
 }
 
-const OTHER = '\u2026other', ACTS = 156, MANAGE = { categories: 'category', payments: 'payment' };
+const OTHER = '\u2026other', ACTS = 156, MANAGE = { payments: 'payment' };
 let menuOpen = false, visited = false;
 // Opened from the Home Screen of an iPhone or iPad.
 document.documentElement.classList.toggle('ios-app', navigator.standalone === true);
@@ -93,7 +94,7 @@ function budgetBar(counted) {
   const b = budgetNow(counted);
   if (!b) return '<a class="budget none" href="#/budget">Set a monthly budget</a>';
   const over = b.left < 0;
-  return `<a class="budget${over ? ' over' : ''}" href="#/budget"><span class="between"><span><b data-roll="left${today}">${money(Math.abs(b.left))}</b> ${over ? 'over today’s budget' : 'left today'}</span><small>of ${money(b.daily)}</small></span>
+  return `<a class="budget${over ? ' over' : ''}" href="#/budget"><span class="between"><span><b data-roll="left${today}">${money(Math.abs(b.left))}</b> ${over ? `over today’s ${linked() ? 'food ' : ''}budget` : `left ${linked() ? 'for food ' : ''}today`}</span><small>of ${money(b.daily)}</small></span>
     <span class="meter"><i data-width="${privacy.on ? 0 : Math.round(b.used * 1000) / 10}"></i></span></a>`;
 }
 
@@ -106,9 +107,9 @@ function budgetPage() {
     ${linked() ? `<p class="muted">${budgetSpan(today)}. The budget comes from cell ${esc(salary().cell)} of your Salary Strat tab. Change it there.</p>` : `<form data-form="budget"><label for="budget-amount">Budget for ${budgetSpan(today)}</label>
     <div class="add-item"><input id="budget-amount" name="v" data-amount inputmode="decimal" autocomplete="off" placeholder="₱0.00" value="${b ? (privacy.on ? '' : typeAmount(String(b.amount)).text) : ''}"><button class="main">Save</button></div>
     <p class="error" role="alert"></p></form>`}
-    ${b ? `<h2>Today</h2><dl class="lines">${line('Budget for today', money(b.daily))}${line('Spent today', money(b.today))}${b.left < 0 ? line('Over by', money(-b.left), true) : line('Left for today', money(b.left))}</dl>
+    ${b ? `<h2>Today</h2><dl class="lines">${line('Budget for today', money(b.daily))}${line(linked() ? 'Spent on food today' : 'Spent today', money(b.today))}${b.left < 0 ? line('Over by', money(-b.left), true) : line('Left for today', money(b.left))}</dl>
     <h2>This budget month</h2><dl class="lines">${line('Budget', money(b.amount))}${line(`Spent since ${monthDay(start)}`, money(b.spent))}${b.monthLeft < 0 ? line('Over by', money(-b.monthLeft), true) : line('Left', money(b.monthLeft))}${line('Days left, with today', b.days)}</dl>` : ''}
-    <p class="muted small">Each budget month runs from the 14th to the 13th. What is left of it is shared equally over the days until ${monthDay(last)}. Whatever you don’t spend today is added to the days that remain, and if you spend more, those days get less. ${linked() ? 'Expenses you typed in the sheet yourself count as spent before today.' : 'The same budget continues every month until you change it.'}</p>
+    <p class="muted small">Each budget month runs from the 14th to the 13th. What is left of it is shared equally over the days until ${monthDay(last)}. Whatever you don’t spend today is added to the days that remain, and if you spend more, those days get less. ${linked() ? 'It is for Food only: Bills and Gas go to their own columns. What someone else paid counts from the day you settle it. Entries you typed in the sheet yourself count as spent before today.' : 'The same budget continues every month until you change it.'}</p>
     ${b && !linked() ? '<button class="plain" data-act="no-budget">Remove budget</button>' : ''}</section>`;
 }
 
@@ -139,8 +140,8 @@ function step(n) {
   } else if (s.type === 'pick') {
     const options = s.options(), typed = value && !options.includes(value);
     body = `<div class="picks">${options.map(o => `<button data-pick="${esc(o)}" aria-pressed="${o === value}"><span class="tile">${iconFor(o, s.field)}</span>${esc(o)}</button>`).join('')}
-      <button data-act="other" aria-expanded="${!!typed}"><span class="tile">${icon('plus')}</span>Others</button></div>
-      <form class="other" data-form="step" ${typed ? '' : 'hidden'}><input name="v" aria-label="${s.hint}" placeholder="${s.hint}" value="${typed ? esc(value) : ''}" maxlength="60" autocomplete="off"><button class="main">Next</button></form>`;
+      ${s.fixed ? '' : `<button data-act="other" aria-expanded="${!!typed}"><span class="tile">${icon('plus')}</span>Others</button>`}</div>
+      ${s.fixed ? '' : `<form class="other" data-form="step" ${typed ? '' : 'hidden'}><input name="v" aria-label="${s.hint}" placeholder="${s.hint}" value="${typed ? esc(value) : ''}" maxlength="60" autocomplete="off"><button class="main">Next</button></form>`}`;
   } else {
     body = `<form data-form="step">${s.type === 'amount'
       ? `<label class="amount"><span aria-hidden="true">₱</span><input name="v" aria-label="${s.ask}" value="${value}" autocomplete="off" inputmode="decimal" data-amount placeholder="0" autofocus></label>`
@@ -213,10 +214,10 @@ function settleForm(t) {
 /** All fields of one expense on one page. Typing is kept in the draft, so a new picture does not lose it. */
 function editor() {
   const d = draft, pick = (field, label) => {
-    const options = optionsOf(field), value = d[field];
+    const options = [...optionsOf(field)], value = d[field];
     if (value && !options.includes(value)) options.push(value);
-    return `<label>${label}<select name="${field}">${value ? '' : '<option value="">Not set</option>'}${options.map(o => `<option ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('')}<option value="${OTHER}">Others…</option></select></label>
-      <input name="${field}Other" aria-label="Other ${label.toLowerCase()}" placeholder="Type it here" maxlength="60" autocomplete="off" hidden>`;
+    return `<label>${label}<select name="${field}">${value ? '' : '<option value="">Not set</option>'}${options.map(o => `<option ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('')}${field === 'category' ? '</select></label>' : `<option value="${OTHER}">Others…</option></select></label>
+      <input name="${field}Other" aria-label="Other ${label.toLowerCase()}" placeholder="Type it here" maxlength="60" autocomplete="off" hidden>`}`;
   };
   return `<div class="panel"><div class="top"><button class="round" data-act="cancel" aria-label="Cancel">${icon('close')}</button><h1 id="ask">Edit expense</h1><span class="round ghost"></span></div>
     <form data-form="edit" class="edit"><label class="amount"><span aria-hidden="true">₱</span><input name="amount" aria-label="Amount" value="${esc(d.amount)}" autocomplete="off" inputmode="decimal" data-amount placeholder="0"></label>
@@ -227,10 +228,10 @@ function editor() {
     <p class="error" role="alert"></p><button class="main">Save changes</button></form></div>`;
 }
 
-/** The page where categories or modes of payment are added and removed. */
+/** The page where modes of payment are added and removed. */
 function manage(field) {
-  const items = optionsOf(field), one = field === 'category' ? 'category' : 'mode of payment';
-  return `<header class="page-head">${menuButton}<h1>${field === 'category' ? 'Categories' : 'Modes of payment'}</h1></header>${syncNote()}
+  const items = optionsOf(field), one = 'mode of payment';
+  return `<header class="page-head">${menuButton}<h1>Modes of payment</h1></header>${syncNote()}
     <div class="manage" data-field="${field}"><form data-form="list" class="add-item"><input id="new-item" name="v" aria-label="New ${one}" placeholder="New ${one}" maxlength="60" autocomplete="off"><button class="main">Add</button></form>
     <p class="error" role="alert"></p>
     <ul class="items">${items.map(n => { const used = expenses.filter(t => t[field]?.trim().toLowerCase() === n.toLowerCase()).length; return `<li><span class="tile">${iconFor(n, field)}</span><span class="what"><b>${esc(n)}</b><small>${used ? `${used} ${used === 1 ? 'expense' : 'expenses'}` : 'Not used yet'}</small></span><button class="round" data-act="remove-item" data-name="${esc(n)}" aria-label="Delete ${esc(n)}">${icon('trash')}</button></li>`; }).join('')}</ul>
@@ -329,7 +330,7 @@ function render() {
     const id = page === 't' ? decodeURIComponent(arg || '') : '';
     const fresh = paint(page === 'transactions' || (id && wide.matches) ? transactions(id) : id ? detail(id) : page === 'settings' ? settings() : page === 'budget' ? budgetPage() : MANAGE[page] ? manage(MANAGE[page]) : page === 'connect' ? settings(`#${route}`) : home());
     if (fresh || moved) { renderId++; if (id) { loadPhoto(id, renderId); loadPhoto(id, renderId, '#proof', true); } }
-    const at = { transactions: `#/transactions${filter.kind && `/${filter.kind}`}`, settings: '#/settings', connect: '#/settings', categories: '#/categories', payments: '#/payments', budget: '#/budget' }[page === 't' ? 'transactions' : page] || '#/';
+    const at = { transactions: `#/transactions${filter.kind && `/${filter.kind}`}`, settings: '#/settings', connect: '#/settings', payments: '#/payments', budget: '#/budget' }[page === 't' ? 'transactions' : page] || '#/';
     document.querySelectorAll('#nav a').forEach(a => a.getAttribute('href') === at ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   }
   sheet.hidden = !asking;
@@ -445,7 +446,7 @@ async function refresh() {
   expenses = (await db.all()).filter(t => t.waiting !== 'delete');
   const typing = $('#budget-amount');
   if (typing && typing.value !== typing.defaultValue) return showSyncStatus();
-  if (/^#?\/?(transactions(\/\w+)?|t\/.*|categories|payments|budget)?$/.test(location.hash) || (location.hash === '#/settings' && connection())) render();
+  if (/^#?\/?(transactions(\/\w+)?|t\/.*|payments|budget)?$/.test(location.hash) || (location.hash === '#/settings' && connection())) render();
   else showSyncStatus();
 }
 
@@ -496,7 +497,7 @@ function readEditor(form) {
   for (const f of ['category', 'payment', 'paidBy']) {
     if (!form[f]) continue;
     const other = form[`${f}Other`], typing = form[f].value === OTHER;
-    if (typing && other.hidden) { other.hidden = false; other.focus(); } else if (!typing) other.hidden = true;
+    if (typing && other.hidden) { other.hidden = false; other.focus(); } else if (!typing && other) other.hidden = true;
     draft[f] = typing ? other.value.trim() : form[f].value;
   }
 }
@@ -510,7 +511,7 @@ async function saveEdit(form) {
   if (problem) { error.textContent = problem[1]; return form[problem[0]].focus(); }
   const now = (await db.all()).find(t => t.id === id && t.waiting !== 'delete');
   if (!now) { toast('This expense is no longer in your sheet.'); return leaveEditor(); }
-  for (const f of ['category', 'payment']) if (rest[f]) { rest[f] = spelled(f, rest[f]); remember(f, rest[f]); }
+  for (const f of ['payment']) if (rest[f]) { rest[f] = spelled(f, rest[f]); remember(f, rest[f]); }
   rest.paidBy = spelled('paidBy', rest.paidBy || 'Me');
   // Paid by me after all: there is nothing to settle.
   if (!byOther(rest)) Object.assign(rest, { settledDate: '', settledTime: '', ...(now.hasProof && { hasProof: false, proofEdit: 'removed' }) });
@@ -559,7 +560,7 @@ async function removeExpense(id) {
 async function save(button) {
   button.disabled = true;
   const now = new Date(), { photo, photoEdit, ...fields } = draft;
-  for (const f of ['category', 'payment']) { fields[f] = spelled(f, fields[f]); remember(f, fields[f]); }
+  for (const f of ['payment']) { fields[f] = spelled(f, fields[f]); remember(f, fields[f]); }
   fields.paidBy = spelled('paidBy', fields.paidBy);
   const id = crypto.randomUUID();
   held.add(id);

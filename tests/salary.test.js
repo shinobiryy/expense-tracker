@@ -42,7 +42,7 @@ test('finds an entry again after it was moved', () => {
 const checkNewMonth = s => {
   assert.equal(s.get('E191'), 'Salary Strat (January Payroll)'); assert.equal(s.get('F241'), 'January Payroll Received');
   assert.equal(s.raw('D228').f, '=DATE(2027,2,14)'); assert.equal(s.get('E228'), 31);
-  assert.deepEqual(['J196', 'K196', 'P196', 'Q196', 'P228'].map(s.get), ['', '', '', '', '']);
+  assert.deepEqual(['J196', 'K196', 'P196', 'Q196', 'P228'].map(s.get), ['', '', '', '', '']); assert.deepEqual(['N196', 'O196', 'J222', 'K222'].map(s.get), ['', '', '', '']); assert.equal(s.link, "='Salary Strat'!J226");
   assert.equal(s.raw('P223').f, '=sum(P227:P284)'); assert.equal(s.raw('P193').f, '=E212'); assert.equal(s.get('P225'), 10000);
   assert.equal(s.raw('E193').strike, false); assert.equal(s.raw('F193').strike, false); assert.equal(s.raw('E97').strike, true);
   assert.deepEqual([s.get('P100'), s.get('Q100')], [-358, 'Burger']); // The old month stays complete.
@@ -78,5 +78,26 @@ test('never writes over something, and keeps the expense when Salary Strat is no
 });
 test('setup only looks, and makes one nightly check', () => {
   const o = open(), before = JSON.stringify([...o.s.cells]); o.g.run('setUpSalaryStrat'); o.g.run('setUpSalaryStrat');
-  assert.equal(JSON.stringify([...o.s.cells]), before); assert.deepEqual(o.s.triggers, ['everyNight']); assert.match(o.g.state.log.at(-1), /rows 95 to 188.*P102/);
+  assert.equal(JSON.stringify([...o.s.cells]), before); assert.deepEqual(o.s.triggers, ['everyNight']); assert.match(o.g.state.log.at(-1), /rows 95 to 188.*P102 .*J101 .*N101 /);
+});
+test('Bills go to J and Gas to N, and a new category moves the entry', () => {
+  const o = open(), y = (id, name, amount, category) => ({ expense: { ...x(id, name, amount), category } });
+  assert.equal(o.send('add', y('a', 'Meralco', 2200, 'Bills')).logged, 'J101'); assert.deepEqual([o.s.get('J101'), o.s.get('K101')], [-2200, 'Meralco']);
+  assert.equal(o.send('add', y('b', 'Unioil', 300, 'Gas')).logged, 'N101'); assert.deepEqual([o.s.get('N101'), o.s.get('O101')], [-300, 'Unioil']);
+  assert.equal(o.send('list').salary.other, 1000); assert.equal(o.s.get('P129'), 9000);
+  assert.equal(o.send('update', y('b', 'Unioil', 300, 'Food')).logged, 'P102'); assert.deepEqual([o.s.get('N101'), o.s.get('P102')], ['', -300]);
+  const refs = []; for (let i = 0; i < 28; i++) refs.push(o.send('add', y('g' + i, 'G' + i, 1, 'Gas')).logged);
+  assert.equal(new Set(refs).size, 28); assert.ok(refs.includes('N127') && refs.includes('N99')); assert.ok(refs.every(r => Number(r.slice(1)) <= 127));
+});
+test('what someone else paid is logged on the day it is settled', () => {
+  const o = open(), n = more => ({ expense: { ...x('a', 'Pizza', 500), paidBy: 'Nicole', settledDate: '', settledTime: '', ...more } });
+  assert.equal(o.send('add', n()).logged, 'not settled'); o.send('list'); assert.equal(o.s.get('P102'), '');
+  assert.equal(o.send('update', n({ amount: 550 })).logged, 'not settled');
+  assert.equal(o.send('update', n({ settledDate: '2026-12-30', settledTime: '10:00' })).logged, 'P102'); assert.equal(o.s.get('P102'), -500);
+  assert.equal(o.send('update', n()).logged, 'not settled'); assert.deepEqual([o.s.get('P102'), o.s.get('Q102')], ['', '']);
+  assert.equal(o.send('update', n({ paidBy: 'Me' })).logged, 'P102'); o.send('update', n());
+  o.s.today = '2027-01-15'; assert.equal(o.send('update', n({ settledDate: '2027-01-15' })).logged, 'P195'); assert.equal(o.s.get('P102'), '');
+});
+test('the link in the main sheet stays when you pointed it elsewhere', () => {
+  const o = open({ today: '2027-01-14' }); o.s.link = "='Salary Strat'!J132"; o.g.run('everyNight'); assert.equal(o.s.link, "='Salary Strat'!J132"); assert.equal(o.s.hidden.size, 94);
 });

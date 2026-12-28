@@ -39,7 +39,9 @@ export function fakeSalary(cells, { today = '2026-12-29', maxRows = 2088 } = {})
   };
   const last = () => Math.max(...[...book.cells].filter(([, x]) => x.f || (x.v ?? '') !== '').map(([k]) => Number(k.split(',')[0])));
   const tab = { getRange: range, getLastRow: last, getMaxRows: () => book.maxRows, insertRowsAfter: (_, n) => { book.maxRows += n; }, hideRows(r, n) { for (let i = 0; i < n; i++) book.hidden.add(r + i); } };
-  book.api = { getSheetByName: n => n === 'Salary Strat' ? tab : null, getSpreadsheetTimeZone: () => 'Asia/Manila' };
+  book.link = "='Salary Strat'!J130";
+  const main = { getRange: (r, c) => { if (r !== 7 || c !== 7) throw new Error('Only G7'); return { getFormula: () => book.link, setFormula: f => { book.link = f; } }; } };
+  book.api = { getSheetByName: n => n === 'Salary Strat' ? tab : n === 'Main Sheet' ? main : null, getSpreadsheetTimeZone: () => 'Asia/Manila' };
   book.get = ref => value(...at(ref));
   book.raw = ref => book.cells.get(key(...at(ref))) || {};
   book.set = (ref, v) => range(...at(ref)).setValues([[v]]);
@@ -55,6 +57,7 @@ export function sampleMonth(s = 95) {
   put('J', 2, `=E${s + 2}`); put('K', 2, 'bills budget'); put('J', 5, -200); put('K', 5, 'Electricity');
   put('P', 1, 'Personal Expenses'); put('P', 2, `=E${s + 21}`); put('Q', 2, 'personal expenses budget');
   put('P', 5, -358); put('Q', 5, 'Burger'); put('P', 6, -642); put('Q', 6, 'Shoes');
+  put('N', 5, -900); put('O', 5, 'MUX Gas'); put('J', 31, -420); put('K', 31, 'Tissue');
   put('P', 32, `=sum(P${s + 36}:P${s + 93})`); put('Q', 32, 'more..');
   put('P', 34, `=SUM(P${s + 2}:P${s + 33})`); put('Q', 34, 'Personal Expenses Budget Balance');
   put('D', 37, '=DATE(2027,1,14)'); put('E', 37, `=D${s + 37} - TODAY()`); put('F', 37, 'days left till next payroll');

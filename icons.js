@@ -14,10 +14,11 @@ const paths = {
   bills: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
   motor: 'M6 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 16h6l3-6H8M13 6h2.500L18 16',
   car: 'M4 17v-5l2-5h12l2 5v5zM4 12h16M7 17v2M17 17v2M7.500 14.500h.01M16.500 14.500h.01',
+  gas: 'M5 20V5h8v15M4 20h10M5 11h8M13 9l4 1.500V17a1.500 1.500 0 0 0 3 0V9l-3-3',
   tag: 'M4 4h8l8 8-8 8-8-8zM8.500 8.500h.01',
   phone: 'M7 3h10v18H7zM11 18h2', cash: 'M3 7h18v10H3zM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM6 10v4M18 10v4', card: 'M3 6h18v12H3zM3 10h18M6 14.500h4', bank: 'M4 9l8-5 8 5zM6 9v8M10 9v8M14 9v8M18 9v8M4 20h16',
 };
 export const icon = name => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
 
-const known = { food: 'food', bills: 'bills', motor: 'motor', car: 'car', gcash: 'phone', cash: 'cash', bpi: 'bank', salmon: 'phone', atome: 'phone' };
+const known = { food: 'food', bills: 'bills', gas: 'gas', motor: 'motor', car: 'car', gcash: 'phone', cash: 'cash', bpi: 'bank', salmon: 'phone', atome: 'phone' };
 export const iconFor = (name, field) => icon(known[String(name).trim().toLowerCase()] || ({ payment: 'card', paidBy: 'person' }[field] || 'tag'));

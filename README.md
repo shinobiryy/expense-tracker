@@ -33,7 +33,7 @@ Do this when the app says the script in your sheet needs an update. Your link an
 
 ### Log in a Salary Strat tab too (optional)
 
-The script can also write every expense in another spreadsheet of yours, in a tab named **Salary Strat**: the amount (negative) in column P and the description in column Q. It takes the daily budget from there, and on the 14th it copies the month below itself, empties the entries and hides the old month.
+The script can also write every expense in another spreadsheet of yours, in a tab named **Salary Strat**: the amount (negative) in column P for Food, J for Bills or N for Gas, and the description in the column to the right. What someone else paid is logged once it is settled. The app takes the daily budget for Food from there. On the 14th the script copies the month below itself, empties the entries, hides the old month, and points `G7` of the **Main Sheet** tab at the new balance.
 
 1. Paste the ID of that spreadsheet in `SALARY_SHEET` near the top of the script, and press **Ctrl+S**.
 2. Choose **tryNextMonthOnACopy** next to **Run** to see the next month in a test copy of the spreadsheet. Delete the copy afterwards.
@@ -51,7 +51,7 @@ On the connected device, open **Settings > Copy link for another device** and se
 - An expense that someone else paid is red until you open it and tap **Mark as settled**. You can set the date and time and add a picture as proof. It counts in your spending from the day of the expense.
 - Deleting an expense also moves its pictures to the Drive trash.
 - **Budgets and limits** in the menu sets a budget for the month from the 14th to the 13th. What is left of it is shared equally over the remaining days, so money you did not spend yesterday is added to them. The home screen shows what is left for today.
-- **Categories** and **Modes of payment** in the menu add or delete the buttons you choose from. Ones that you type while adding an expense are offered next time too.
+- **Modes of payment** in the menu adds or deletes the buttons you choose from. Ones that you type while adding an expense are offered next time too.
 - Until an expense is synced, it exists only on that device. Do not clear the browser data before then.
 - After changing the script, use **Deploy > Manage deployments > Edit > New version**, so the link stays the same.
 

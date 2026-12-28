@@ -162,7 +162,7 @@ function add_(x, photo, proof) {
     const photoUrl = photo ? savePhoto_(x, photo, '') : '';
     const proofUrl = proof ? savePhoto_(x, proof, ' (proof)') : '';
     sheet.appendRow([x.date, x.time, text_(x.name), x.amount, text_(x.category), text_(x.payment), photoUrl, text_(x.id),
-      text_(x.paidBy), x.settledDate || '', x.settledTime || '', proofUrl, SALARY_SHEET ? WAITING : '']);
+      text_(x.paidBy), x.settledDate || '', x.settledTime || '', proofUrl, SALARY_SHEET ? (due_(x) ? WAITING : UNSETTLED) : '']);
     sheet.getRange(sheet.getLastRow(), 1, 1, HEADERS.length).setNumberFormats([FORMATS]);
     SpreadsheetApp.flush();
     if (SALARY_SHEET) try { logWaiting_(); } catch (err) { console.warn('Not logged yet: ' + err); }
@@ -268,7 +268,8 @@ function photo_(id, which) {
 // ---------- Salary Strat ----------
 // One month is a block of rows in columns B to S. It is found by its labels, not by fixed row numbers, so it may move.
 
-const WAITING = 'waiting', BY_HAND = 'changed by hand';
+const WAITING = 'waiting', UNSETTLED = 'not settled', BY_HAND = 'changed by hand';
+const LINK_TAB = 'Main Sheet', LINK_CELL = [7, 7]; // G7 of this tab shows "What should be Balance" of the current month.
 const COL = { B: 2, D: 4, E: 5, F: 6, J: 10, L: 12, N: 14, P: 16, Q: 17, R: 18, S: 19 };
 const WIDTH = COL.S - COL.B + 1, HEIGHT = 94, GAP = 2;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -279,7 +280,7 @@ function setUpSalaryStrat() {
   const book = SpreadsheetApp.openById(SALARY_SHEET), month = lastMonth_(book);
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'everyNight') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('everyNight').timeBased().everyDays(1).atHour(0).inTimezone(book.getSpreadsheetTimeZone()).create();
-  console.log('Ready. This month is rows ' + month.start + ' to ' + month.last + ', until ' + month.end + '. The next expense goes to P' + freeRow_(month) +
+  console.log('Ready. This month is rows ' + month.start + ' to ' + month.last + ', until ' + month.end + '. The next expenses go to P' + freeRow_(month, 'P') + ' (Food), J' + freeRow_(month, 'J') + ' (Bills) and N' + freeRow_(month, 'N') + ' (Gas)' +
     '. Budget: ' + month.budget + ', left: ' + month.balance + '. Time zone: ' + book.getSpreadsheetTimeZone() + '.');
 }
 
@@ -371,6 +372,9 @@ function startMonth_(book, today) {
     const text = String(next.at(row, col));
     if ((row === next.start && col === COL.E) || /^\w+ payroll received$/i.test(text.trim())) if (anyMonth.test(text)) tab.getRange(row, col, 1, 1).setValues([[text.replace(anyMonth, name)]]);
   });
+  // Only when it still points at the old month. Anything else there is your own choice.
+  const linkTab = book.getSheetByName(LINK_TAB), link = linkTab && linkTab.getRange(LINK_CELL[0], LINK_CELL[1], 1, 1);
+  if (link && new RegExp("^='?" + SALARY_TAB + "'?!\\$?J\\$?" + (old.total + 1) + '$', 'i').test(link.getFormula())) link.setFormula("='" + SALARY_TAB + "'!J" + (next.total + 1));
   // The date comes last: it marks the new month as finished.
   const p = end.split('-').map(Number);
   tab.getRange(next.due, COL.D, 1, 1).setFormula('=DATE(' + p[0] + ',' + p[1] + ',' + p[2] + ')');
@@ -379,71 +383,86 @@ function startMonth_(book, today) {
   return lastMonth_(book);
 }
 
-/** The two places for entries: above "more..", then from the "days left" row down. */
-function places_(month) { return [[month.start + 4, month.more - 1], [month.due, month.last]]; }
+/** Bills go to column J, Gas to N, and everything else to P. The description goes one column to the right. */
+function column_(x) { return { bills: 'J', gas: 'N' }[String(x.category || '').trim().toLowerCase()] || 'P'; }
 
-/** The first free row after the entries, first in the upper part, then in the lower part. */
-function freeRow_(month) {
-  const free = function (row) { return month.at(row, COL.P) === '' && month.at(row, COL.Q) === ''; }, places = places_(month);
-  for (let i = 0; i < places.length; i++) {
-    let row = places[i][1] + 1;
-    while (row > places[i][0] && free(row - 1)) row--;
-    if (row <= places[i][1]) return row;
+/** What someone else paid is logged when it is settled, on that day. */
+function due_(x) {
+  const mine = !String(x.paidBy || '').trim() || String(x.paidBy).trim().toLowerCase() === 'me';
+  return mine ? x.date : x.settledDate || '';
+}
+
+/** Where entries may go. Below row "more.." only column P has room: J and N hold sums there. */
+function places_(month, col) { return col === 'P' ? [[month.start + 4, month.more - 1], [month.due, month.last]] : [[month.start + 4, month.more]]; }
+
+/** The first row with free rows below it. After those are used, any gap. */
+function freeRow_(month, col) {
+  const places = places_(month, col), free = function (row) { return month.at(row, COL[col]) === '' && month.at(row, COL[col] + 1) === ''; };
+  for (let i = 0; i < places.length; i++) for (let row = places[i][0]; row <= places[i][1]; row++) {
+    let to = row;
+    while (to <= places[i][1] && to < row + 5 && free(to)) to++;
+    if (to > places[i][1] || to === row + 5) return row;
   }
-  // Both parts are used to the end: use a gap.
   for (let i = 0; i < places.length; i++) for (let row = places[i][0]; row <= places[i][1]; row++) if (free(row)) return row;
-  throw new Error('There is no free row left for this month in ' + SALARY_TAB + '.');
+  throw new Error('There is no free row left in column ' + col + ' for this month in ' + SALARY_TAB + '.');
 }
 
 const logged_ = function (row) { return row ? sheet_().getRange(row, LOGGED, 1, 1).getDisplayValues()[0][0] : ''; };
 const mark_ = function (row, text) { sheet_().getRange(row, LOGGED, 1, 1).setValues([[text]]); };
-const isEntry_ = function (month, row, amount, name) { return cents_(month.at(row, COL.P)) === -cents_(amount) && String(month.at(row, COL.Q)).trim() === String(name).trim(); };
+const isEntry_ = function (month, col, row, x) { return cents_(month.at(row, COL[col])) === -cents_(x.amount) && String(month.at(row, COL[col] + 1)).trim() === String(x.name).trim(); };
+const monthOf_ = function (months, date) { return months.filter(function (m) { return date >= m.from && date < m.end; })[0]; };
 
-/** Where an expense stands. Looks around when rows moved. 0 when it was changed or removed by hand. */
-function entry_(month, ref, amount, name) {
-  const row = Number((/P(\d+)/.exec(ref) || [])[1]), inside = [];
-  places_(month).forEach(function (p) { for (let r = p[0]; r <= p[1]; r++) inside.push(r); });
-  return inside.filter(function (r) { return r === row && isEntry_(month, r, amount, name); })[0] || inside.filter(function (r) { return isEntry_(month, r, amount, name); })[0] || 0;
+/** The row of an expense, from a note like "P1024". Looks around when rows moved. 0 when it was changed or removed by hand. */
+function entry_(month, ref, x) {
+  const p = /([JNP])(\d+)/.exec(ref), inside = [];
+  places_(month, p[1]).forEach(function (q) { for (let r = q[0]; r <= q[1]; r++) if (isEntry_(month, p[1], r, x)) inside.push(r); });
+  return inside.indexOf(Number(p[2])) >= 0 ? Number(p[2]) : inside[0] || 0;
 }
 
 /** Writes the expenses that are not in Salary Strat yet. */
 function logWaiting_() {
-  const rows = list_(), waiting = [];
-  rows.forEach(function (r) { if (r.logged.indexOf(WAITING) === 0) waiting.push(r); });
+  const waiting = list_().filter(function (r) { return r.logged.indexOf(WAITING) === 0; });
   if (!waiting.length) return;
   const book = SpreadsheetApp.openById(SALARY_SHEET);
   currentMonth_(book);
   waiting.forEach(function (r) {
-    const at = rowOf_(r.id), all = months_(book), month = all.filter(function (m) { return r.date >= m.from && r.date < m.end; })[0];
-    if (!month) { if (r.date < all[0].from) mark_(at, 'earlier month'); return; } // A later date waits for its month.
+    const at = rowOf_(r.id), all = months_(book), month = monthOf_(all, due_(r)), col = column_(r);
+    if (!month) { if (due_(r) < all[0].from) mark_(at, 'earlier month'); return; } // A later date waits for its month.
     // "waiting P1024" means that it stopped while writing there.
-    let row = /P\d/.test(r.logged) && entry_(month, r.logged, r.amount, r.name);
-    if (!row) {
-      row = freeRow_(month);
-      mark_(at, WAITING + ' P' + row);
+    let row = /[JNP]\d/.test(r.logged) && entry_(month, r.logged, r), into = col;
+    if (row) into = /([JNP])\d/.exec(r.logged)[1];
+    else {
+      row = freeRow_(month, col);
+      mark_(at, WAITING + ' ' + col + row);
       SpreadsheetApp.flush();
-      month.tab.getRange(row, COL.P, 1, 2).setValues([[-r.amount, text_(r.name)]]);
+      month.tab.getRange(row, COL[col], 1, 2).setValues([[-r.amount, text_(r.name)]]);
       SpreadsheetApp.flush();
     }
-    mark_(at, 'P' + row);
+    mark_(at, into + row);
   });
   SpreadsheetApp.flush();
 }
 
 /** An expense is about to change (`x`) or go (null): does the same in Salary Strat, but never touches a cell you changed there. */
 function relog_(at, x) {
-  const old = list_().filter(function (r) { return r.id === (x ? x.id : sheet_().getRange(at, ID, 1, 1).getDisplayValues()[0][0]); })[0];
-  if (!SALARY_SHEET || !old || !/^P\d/.test(old.logged)) return;
-  if (x && x.date === old.date && x.name.trim() === old.name.trim() && cents_(x.amount) === cents_(old.amount)) return;
-  const book = SpreadsheetApp.openById(SALARY_SHEET), month = months_(book).filter(function (m) { return old.date >= m.from && old.date < m.end; })[0];
-  const row = month && entry_(month, old.logged, old.amount, old.name);
+  if (!SALARY_SHEET) return;
+  if (/^waiting [JNP]\d/.test(logged_(at))) logWaiting_(); // Finish what was interrupted first.
+  const id = x ? x.id : sheet_().getRange(at, ID, 1, 1).getDisplayValues()[0][0], old = list_().filter(function (r) { return r.id === id; })[0];
+  if (!old || !old.logged || old.logged === BY_HAND) return;
+  // An older version of the app does not send who paid.
+  const now = x && { name: x.name, amount: x.amount, category: x.category, date: x.date, paidBy: x.paidBy === undefined ? old.paidBy : x.paidBy, settledDate: x.paidBy === undefined ? old.settledDate : x.settledDate };
+  const again = now && (due_(now) ? WAITING : UNSETTLED);
+  if (!/^[JNP]\d/.test(old.logged)) { if (x && old.logged !== again) mark_(at, again); return; }
+  if (now && due_(now) === due_(old) && column_(now) === column_(old) && now.name.trim() === old.name.trim() && cents_(now.amount) === cents_(old.amount)) return;
+  const book = SpreadsheetApp.openById(SALARY_SHEET), month = monthOf_(months_(book), due_(old));
+  const row = month && entry_(month, old.logged, old), col = old.logged[0];
   if (!row) { if (x) mark_(at, BY_HAND); return; }
-  const cells = month.tab.getRange(row, COL.P, 1, 2);
-  if (x && x.date >= month.from && x.date < month.end) { cells.setValues([[-x.amount, text_(x.name)]]); mark_(at, 'P' + row); }
-  else { cells.clearContent(); if (x) mark_(at, WAITING); }
+  const cells = month.tab.getRange(row, COL[col], 1, 2);
+  if (now && column_(now) === col && due_(now) >= month.from && due_(now) < month.end) { cells.setValues([[-now.amount, text_(now.name)]]); mark_(at, col + row); }
+  else { cells.clearContent(); if (x) mark_(at, again); }
 }
 
-/** The budget of this month, for the app. `other` is what was spent there without the app. */
+/** The budget of this month, for the app. It is the one of column P, and `other` is what was spent there without the app. */
 function salary_() {
   if (!SALARY_SHEET) return null;
   try {
@@ -451,7 +470,7 @@ function salary_() {
     if (today_(book) >= lastMonth_(book).end || list_().some(function (r) { return r.logged.indexOf(WAITING) === 0; })) locked_(function () { currentMonth_(book); logWaiting_(); });
     SpreadsheetApp.flush();
     const m = lastMonth_(book);
-    const mine = list_().filter(function (r) { return /^P\d/.test(r.logged) && r.date >= m.from && r.date < m.end; }).reduce(function (sum, r) { return sum + cents_(r.amount); }, 0);
+    const mine = list_().filter(function (r) { return /^P\d/.test(r.logged) && due_(r) >= m.from && due_(r) < m.end; }).reduce(function (sum, r) { return sum + cents_(r.amount); }, 0);
     return { from: m.from, end: m.end, budget: m.budget, other: (cents_(m.budget) - cents_(m.balance) - mine) / 100, cell: 'P' + (m.start + 2) };
   } catch (err) {
     return { error: String(err.message || err) };

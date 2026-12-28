@@ -87,3 +87,8 @@ test('the budget of the Salary Strat tab', () => {
   assert.deepEqual([b.days, b.daily, b.left, b.spent, b.monthLeft], [16, 550, 450, 1300, 8700]);
   const next = l.salaryToday(s, [e(50, '2027-01-14', { waiting: true })], '2027-01-14'); assert.deepEqual([next.days, next.spent], [31, 50]);
 });
+test('Bills, Gas and unsettled expenses do not use the Food budget', () => {
+  const s = { from: '2026-12-14', end: '2027-01-14', budget: 1600, other: 0 }, d = '2026-12-29', e = (amount, more) => ({ amount, date: d, waiting: true, ...more });
+  assert.equal(l.salaryToday(s, [e(10, { category: 'Food' }), e(500, { category: 'Bills' }), e(500, { category: 'gas' }), e(500, { paidBy: 'Nicole' })], d).left, 90);
+  assert.equal(l.salaryToday(s, [e(30, { date: '2026-12-20', paidBy: 'Nicole', settledDate: d })], d).left, 70);
+});
