@@ -244,11 +244,13 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
 
 /* On a phone, lists sit directly on the page: only thin lines, no boxes. */
 @media (max-width: 959px) {
-  /* Browsers color the area around the page after these backgrounds. The lower half stays the page color. */
-  .green, .green body { background: #17694f linear-gradient(#17694f 50%, var(--bg) 50%); }
-  /* The clock and battery are white, so they always get a green strip. The home screen is green there already. */
-  body::before { content: ""; position: fixed; z-index: 11; inset: 0 0 auto; height: env(safe-area-inset-top); background: #17694f; pointer-events: none; }
-  .green body:not(.menu)::before { display: none; }
+  /* The backing color is always the page color, so nothing green can show at the bottom or behind the menu.
+     Newer iPhones color the area behind the clock after what is fixed at the top edge: this thin line has the first color of the gradient. */
+  .green body::before { content: ""; position: fixed; z-index: 1; inset: 0 0 auto; height: 6px; background: #17694f; pointer-events: none; }
+  html { background: var(--bg); }
+  /* Reach past the bottom edge: some iPhones measure the screen a little too short. */
+  #nav { bottom: -80px; padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+  #scrim { bottom: -80px; }
   html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
   body { position: fixed; inset: 0; }
   #view { position: absolute; inset: 0; background: var(--bg); min-height: 0; max-width: none; padding-inline: max(18px, calc(50% - 282px)); overflow: hidden auto; overscroll-behavior: contain; }
@@ -266,6 +268,11 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
   .rows a:active { opacity: .6; background: none; }
   p.card { background: none; padding: 4px; }
   .detail .lines { background: none; padding: 0 4px; }
+}
+
+/* The clock and battery are white. On light pages a soft shade keeps them readable. */
+@media (max-width: 959px) and (prefers-color-scheme: light) and (display-mode: standalone) {
+  html:not(.green) body::before, body.menu::before { content: ""; position: fixed; z-index: 11; inset: 0 0 auto; height: env(safe-area-inset-top); background: linear-gradient(rgb(0 0 0 / .5), rgb(0 0 0 / .28)); pointer-events: none; }
 }
 
 /* A phone on its side is too low for a fixed top part. */

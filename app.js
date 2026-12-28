@@ -304,9 +304,7 @@ function render() {
   document.body.classList.toggle('asking', asking);
   document.body.classList.toggle('no-add', page === 'settings' || page === 'connect' || page === 't' || !!MANAGE[page]);
   setMenu(moved || asking ? false : menuOpen);
-  const green = !asking && !wide.matches && !!view.querySelector('.today');
-  themes.forEach(([meta, color]) => { meta.content = green ? '#17694f' : color; });
-  document.documentElement.classList.toggle('green', green);
+  colorEdge();
   showSyncStatus();
   if (moved && before !== null && !/^\/(add|edit|settle)/.test(before)) places.set(before, at0);
   if (moved) {
@@ -320,12 +318,21 @@ function render() {
 
 // ---------- Side menu on a phone ----------
 
+/** The browser's own bar on top: the start of the gradient on the home screen, otherwise the color of the page or the menu. */
+function colorEdge() {
+  const home = sheet.hidden && !wide.matches && !!view.querySelector('.today'), green = home && !menuOpen;
+  const menu = menuOpen && getComputedStyle($('#nav')).backgroundColor;
+  themes.forEach(([meta, color]) => { meta.content = green ? '#17694f' : menu || color; });
+  document.documentElement.classList.toggle('green', green);
+}
+
 function setMenu(open) {
   const nav = $('#nav'), had = nav.contains(document.activeElement);
   menuOpen = open && !wide.matches;
   const asking = !sheet.hidden;
   nav.style.transform = $('#scrim').style.opacity = '';
   document.body.classList.toggle('menu', menuOpen);
+  colorEdge();
   nav.inert = asking || (!wide.matches && !menuOpen);
   view.inert = $('#add').inert = asking || menuOpen;
   if (menuOpen) nav.querySelector('a').focus({ preventScroll: true });

@@ -4,7 +4,7 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#17694f",
+  "background_color": "#000000",
   "theme_color": "#17694f",
   "icons": [
     { "src": "icons/coin-192.png", "sizes": "192x192", "type": "image/png" },
