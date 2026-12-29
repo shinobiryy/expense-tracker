@@ -19,6 +19,8 @@ h1 { font-size: 32px; line-height: 1.15; font-weight: 700; letter-spacing: -.022
 h2 { font-size: 20px; line-height: 1.25; font-weight: 650; letter-spacing: -.012em; }
 b { font-weight: 600; }
 a { color: var(--accent); text-decoration: none; }
+/* Holding a link or button shows no preview with the address of the site. */
+a, button, #nav { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .muted, small { color: var(--muted); }
 .small, small { font-size: 14px; }
 .num { font-variant-numeric: tabular-nums; }
@@ -166,6 +168,10 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .links a > .icon { color: var(--muted); }
 .budget-page .segments { margin-bottom: 16px; }
 .budget-page .segments button { min-height: 44px; }
+.page-head .round .icon { width: 20px; height: 20px; }
+.budget-page .rename { margin-bottom: 12px; }
+.guide ol { margin: 14px 0 20px; padding-left: 22px; }
+.guide li { padding: 5px 0 5px 4px; }
 .delete-category { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; }
 
 /* Settings: light or dark, and the color */

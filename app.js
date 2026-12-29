@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import { call, changeList, connection, lists, salary, setConnection, sync } from './sync.js';
 import {
-  budgetMonth, budgetOf, budgetSpan, categoriesOf, chosenBudget, inCategory, isStandard, KINDS, PAYMENTS, PEOPLE, byOther, isOwed, choices, connectLink, dateOf, dayNote, esc, fromReceipt, groupByDate, newestFirst, parseAmount, period, periodName, peso,
+  budgetMonth, budgetOf, budgetSpan, budgetTitle, connectCode, labelOf, labels, nameTaken, categoriesOf, chosenBudget, inCategory, isStandard, KINDS, PAYMENTS, PEOPLE, byOther, isOwed, choices, dateOf, dayNote, esc, fromReceipt, groupByDate, newestFirst, parseAmount, period, periodName, peso,
   readConnectLink, search, shift, showDate, showTime, sum, timeOf, toDate, typeAmount, validUrl, money, privacy, weekSpan, within,
 } from './logic.js';
 import { roll } from './roll.js';
@@ -47,7 +47,7 @@ const optionsOf = field => field === 'category' ? categoriesOf(lists().category)
 const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
 
 // The sections of the home screen: everything together (an empty name) and each category. The main one comes first, and the app opens with it.
-let section = null, ownBudget = false;
+let section = null, ownBudget = false, renaming = false, leaving = false;
 const MAIN = 'expense-main', mainSection = () => optionsOf('category').find(c => same(c, localStorage.getItem(MAIN))) || '';
 const sections = () => { const first = mainSection(); return [first, ...['', ...optionsOf('category')].filter(c => c !== first)]; };
 const sectionNow = () => { const all = sections(); return all.find(c => section !== null && same(c, section)) ?? all[0]; };
@@ -80,7 +80,7 @@ const { theme } = window, edges = document.querySelectorAll('meta[name=theme-col
 function syncNote() {
   const waiting = expenses.filter(t => t.waiting).length;
   if (!connection()) return `<a class="note" href="#/settings"><span><b>Connect Google Sheets</b>Expenses are saved only on this device for now.</span>${icon('right')}</a>`;
-  if (outdated) return `<a class="note" href="https://github.com/shinobiryy/expense-tracker#update-the-script" target="_blank" rel="noopener"><span><b>Update the script in your sheet</b>Some of your changes are kept only on this device until you do. Tap to see how.</span>${icon('right')}</a>`;
+  if (outdated) return `<a class="note" href="#/guide"><span><b>Update the script in your sheet</b>Some of your changes are kept only on this device until you do. Tap to see how.</span>${icon('right')}</a>`;
   if (syncError) return `<button class="note bad" data-act="sync"><span><b>Not synced${waiting ? `, ${waiting} waiting` : ''}</b>${esc(syncError)} Tap to try again.</span></button>`;
   if (salary()?.error) return `<button class="note bad" data-act="sync"><span><b>Not logged in Salary Strat</b>${esc(salary().error)} Your expenses are safe in the Expenses tab. Tap to try again.</span></button>`;
   return '';
@@ -98,7 +98,7 @@ function showSyncStatus() {
 /** A list of expenses. `dated` shows the day in each row, for lists that are not grouped by day. */
 function rows(list, dated, current) {
   return `<ul class="rows">${list.map(t => `<li data-id="${esc(t.id)}" ${isOwed(t) ? 'class="owed"' : ''}><div class="acts"><button data-act="edit">${icon('edit')}Edit</button><button class="danger" data-act="delete">${icon('trash')}Delete</button></div><a draggable="false" id="t-${esc(t.id)}" href="#/t/${encodeURIComponent(t.id)}" ${t.id === current ? 'aria-current="true"' : ''}><span class="tile">${iconFor(t.category)}</span>
-    <span class="what"><b>${esc(t.name)}</b><small>${esc([t.category, t.payment].filter(Boolean).join(' · '))}</small>${byOther(t) ? `<small class="by">${esc(t.paidBy)} paid, ${isOwed(t) ? 'not settled' : 'settled'}</small>` : ''}</span>
+    <span class="what"><b>${esc(t.name)}</b><small>${esc([labelOf(t.category), t.payment].filter(Boolean).join(' · '))}</small>${byOther(t) ? `<small class="by">${esc(t.paidBy)} paid, ${isOwed(t) ? 'not settled' : 'settled'}</small>` : ''}</span>
     <span class="much"><b>${money(t.amount)}</b><small>${t.waiting ? 'Waiting to sync' : dated ? esc([showDate(t.date), showTime(t.time)].filter(Boolean).join(', ')) : showTime(t.time)}</small></span></a></li>`).join('')}</ul>`;
 }
 
@@ -106,7 +106,6 @@ const linked = () => salary()?.budget !== undefined;
 const budgetFor = (name, list = expenses) => budgetOf(name, { budgets: lists().budgets, salary: salary() }, list, today);
 const budgetName = arg => { try { return optionsOf('category').find(c => same(c, decodeURIComponent(arg || ''))); } catch { return ''; } };
 const budgetLink = name => `#/budget/${encodeURIComponent(name)}`;
-const GUIDE = 'https://github.com/shinobiryy/expense-tracker#update-the-script';
 
 /** Saves a budget from this month on. Undo puts back what there was. */
 function setBudget(name, value, text) {
@@ -119,7 +118,7 @@ function setBudget(name, value, text) {
 function budgetBar(name, counted) {
   const b = budgetFor(name, counted), key = esc(`${name}${today}`);
   if (!b) return `<a class="budget none" href="${budgetLink(name)}">Set a monthly budget</a>`;
-  if (b.stale) return `<a class="budget none" href="${GUIDE}" target="_blank" rel="noopener">Update the script in your sheet to see this budget</a>`;
+  if (b.stale) return `<a class="budget none" href="#/guide">Update the script in your sheet to see this budget</a>`;
   const left = b.byDay ? b.left : b.monthLeft, over = left < 0, used = b.byDay ? b.used : b.monthUsed;
   return `<a class="budget${over ? ' over' : ''}" href="${budgetLink(name)}"><span class="between"><span><b data-roll="left${key}">${money(Math.abs(left))}</b> ${over ? 'over budget' : 'left'} ${b.byDay ? 'today' : `until ${monthDay(shift('day', b.end, -1))}`}</span><small>of ${money(b.byDay ? b.daily : b.amount)}</small></span>
     <span class="meter"><i data-bar="${key}" data-width="${privacy.on ? 0 : Math.round(used * 1000) / 10}"></i></span></a>`;
@@ -130,28 +129,29 @@ const monthDay = date => new Date(`${date}T12:00`).toLocaleDateString('en-US', {
 /** The budget of one category: automatic or an amount of your own, and what is left of it. */
 function budgetPage(name) {
   const b = budgetFor(name), chosen = chosenBudget(lists().budgets, name, today), { start, end } = budgetMonth(today), last = monthDay(shift('day', end, -1));
-  const canAuto = isStandard(name) && linked(), auto = canAuto && chosen === 'auto' && !ownBudget, title = esc(name), data = `data-name="${title}"`;
+  const canAuto = isStandard(name) && linked(), auto = canAuto && chosen === 'auto' && !ownBudget, title = esc(labelOf(name)), data = `data-name="${esc(name)}"`;
   const line = (label, value, bad) => `<div><dt>${label}</dt><dd${bad ? ' class="bad"' : ''}>${value}</dd></div>`;
   const left = (n, label) => n < 0 ? line('Over by', money(-n), true) : line(label, money(n));
-  return `<div class="top"><button class="round" data-act="leave" aria-label="Back">${icon('left')}</button></div><header class="page-head"><h1>${title} budget</h1></header><section class="manage budget-page">
+  return `<div class="top"><button class="round" data-act="leave" aria-label="Back">${icon('left')}</button></div><header class="page-head between"><h1>${esc(budgetTitle(name))}</h1><button class="round" id="rename" data-act="rename" aria-expanded="${renaming}" aria-label="Change the name">${icon('edit')}</button></header><section class="manage budget-page">
+    ${renaming ? `<form data-form="rename" ${data} class="rename"><label for="category-name">Name of this category</label><div class="add-item"><input id="category-name" name="v" value="${title}" placeholder="${esc(name)}" maxlength="24" autocomplete="off"><button class="main">Save</button></div><p class="error" role="alert"></p></form>` : ''}
     ${canAuto ? `<div class="segments" role="group" aria-label="Where the budget comes from"><button id="auto-budget" data-act="auto-budget" ${data} aria-pressed="${auto}">Automatic</button><button id="own-budget" data-act="own-budget" aria-pressed="${!auto}">My own amount</button></div>` : ''}
-    ${auto ? b?.stale ? `<a class="note" href="${GUIDE}" target="_blank" rel="noopener"><span><b>Update the script in your sheet</b>The script there does not send this budget yet. Tap to see how.</span>${icon('right')}</a>` : `<p class="muted">${budgetSpan(today)}. ${b ? `Follows your Salary Strat tab, where cell ${esc(b.cell)} shows what is left.` : 'There is no budget for this in your Salary Strat tab.'}</p>`
+    ${auto ? b?.stale ? `<a class="note" href="#/guide"><span><b>Update the script in your sheet</b>The script there does not send this budget yet. Tap to see how.</span>${icon('right')}</a>` : `<p class="muted">${budgetSpan(today)}. ${b ? `Follows your Salary Strat tab, where cell ${esc(b.cell)} shows what is left.` : 'There is no budget for this in your Salary Strat tab.'}</p>`
       : `<form data-form="budget" ${data}><label for="budget-amount">Budget for each month, from the 14th to the 13th</label>
     <div class="add-item"><input id="budget-amount" name="v" data-amount inputmode="decimal" autocomplete="off" placeholder="₱0.00" value="${chosen > 0 && !privacy.on ? typeAmount(String(chosen)).text : ''}"><button class="main">Save</button></div>
     <p class="error" role="alert"></p></form>`}
     ${b && !b.stale && !(ownBudget && chosen === 'auto') ? `${b.byDay ? `<h2>Today</h2><dl class="lines">${line('Budget for today', money(b.daily))}${line('Spent today', money(b.today))}${left(b.left, 'Left for today')}</dl>` : ''}
     <h2>This budget month</h2><dl class="lines">${line('Budget', money(b.amount))}${line(`Spent since ${monthDay(start)}`, money(b.spent))}${left(b.monthLeft, 'Left')}${line('Days left, with today', b.days)}</dl>` : ''}
-    <p class="muted small">${same(name, 'Food') ? `What is left is shared equally over the days until ${last}. Whatever you don’t spend today is added to the days that remain, and if you spend more, those days get less.` : `The home screen shows what is left until ${last}.`} What someone else paid counts from the day you settle it.${auto ? ' Entries you typed in the sheet yourself count too.' : ' Your own amount continues every month until you change it.'}${linked() && !isStandard(name) ? ` In Salary Strat, ${title} is logged in the personal expenses column, so it also lowers an automatic Food budget.` : ''}</p>
+    <p class="muted small">${same(name, 'Food') ? `What is left is shared equally over the days until ${last}. Whatever you don’t spend today is added to the days that remain, and if you spend more, those days get less.` : `The home screen shows what is left until ${last}.`} What someone else paid counts from the day you settle it.${auto ? ' Entries you typed in the sheet yourself count too.' : ' Your own amount continues every month until you change it.'}${linked() && !isStandard(name) ? ` In Salary Strat, ${title} is logged in the personal expenses column, so it also lowers an automatic ${esc(budgetTitle('Food'))}.` : ''}</p>
     ${chosen > 0 && !canAuto ? `<button class="plain" data-act="no-budget" ${data}>Remove budget</button>` : ''}
     ${isStandard(name) ? '' : `<button class="soft danger delete-category" data-act="remove-category" ${data}>${icon('trash')}Delete ${title}</button><p class="muted small">Past expenses keep this category.</p>`}</section>`;
 }
 
-const chips = (names, picked, act, all, label) => `<div class="chips" role="group" aria-label="${label}">${names.map(n => `<button data-act="${act}" data-name="${esc(n)}" id="${act}-${esc(n.toLowerCase().replace(/\s+/g, '-'))}" aria-pressed="${n === picked}">${esc(n || all)}</button>`).join('')}</div>`;
+const chips = (names, picked, act, all, label) => `<div class="chips" role="group" aria-label="${label}">${names.map(n => `<button data-act="${act}" data-name="${esc(n)}" id="${act}-${esc(n.toLowerCase().replace(/\s+/g, '-'))}" aria-pressed="${n === picked}">${esc(n ? labelOf(n) : all)}</button>`).join('')}</div>`;
 
 function categoryCard() {
   const about = name => { const b = budgetFor(name); return !b ? 'No budget' : b.stale ? 'Automatic, needs the new script' : `${money(b.amount)} a month${b.auto ? ', automatic' : ''}`; };
-  return `<section class="card"><h2>Categories and budgets</h2><p class="muted small">Each category is a section on the home screen. Tap one to set its budget.</p>
-    <ul class="items links">${optionsOf('category').map(n => `<li><a href="${budgetLink(n)}"><span class="tile">${iconFor(n)}</span><span class="what"><b>${esc(n)}</b><small>${about(n)}</small></span>${icon('right')}</a></li>`).join('')}</ul>
+  return `<section class="card"><h2>Categories and budgets</h2><p class="muted small">Each category is a section on the home screen. Tap one to set its budget or change its name.</p>
+    <ul class="items links">${optionsOf('category').map(n => `<li><a href="${budgetLink(n)}"><span class="tile">${iconFor(n)}</span><span class="what"><b>${esc(labelOf(n))}</b><small>${about(n)}</small></span>${icon('right')}</a></li>`).join('')}</ul>
     <div data-field="category"><form data-form="list" class="add-item"><input id="new-item" name="v" aria-label="New category" placeholder="New category" maxlength="24" autocomplete="off"><button class="main">Add</button></form><p class="error" role="alert"></p></div></section>`;
 }
 
@@ -163,14 +163,14 @@ function countNote(d) {
   const b = budgetFor(d.category), { start, end } = budgetMonth(today);
   if (!b || b.stale) return 'Counts in your spending';
   if (b.byDay) return dayNote(d.date, today);
-  return d.date >= start && d.date < end ? `Counts in this month’s ${esc(d.category)} budget` : `Won’t count in this month’s ${esc(d.category)} budget`;
+  return d.date >= start && d.date < end ? `Counts in this month’s ${esc(budgetTitle(d.category))}` : `Won’t count in this month’s ${esc(budgetTitle(d.category))}`;
 }
 
 /** One section on a phone: what was spent today, this week and this month. A category also has its budget. */
 function sectionPage(name, counted, current) {
   const list = inCategory(counted, name), of = kind => sum(within(list, period(kind, today))), key = esc(`${name}${today}`), total = of('day');
   const also = (kind, label) => `<a href="#/transactions/${kind}" data-cat="${esc(name)}"><span>${label}</span><b data-roll="${kind}${key}">${money(of(kind))}</b></a>`;
-  return `<div class="page" ${current ? '' : 'inert'}><h1>${name ? `${esc(name)} spent today` : 'Spent today'}</h1>
+  return `<div class="page" ${current ? '' : 'inert'}><h1>${name ? `${esc(labelOf(name))} spent today` : 'Spent today'}</h1>
     <p class="huge${privacy.on ? ' stars' : ''}" data-fit="${privacy.on ? '₱10,000.00' : peso(total)}" data-roll="day${key}">${money(total)}</p>
     ${name ? budgetBar(name, counted) : ''}<div class="also${name ? '' : ' large'}">${also('week', 'This week')}${also('month', 'This month')}</div></div>`;
 }
@@ -178,12 +178,12 @@ function sectionPage(name, counted, current) {
 function home() {
   const counted = expenses.filter(t => !held.has(t.id)), all = sections(), current = sectionNow(), at = all.indexOf(current);
   if (wide.matches) return dashboard(inCategory(counted, current), shown, `${syncNote()}${chips(all, current, 'section', 'Overall', 'Section')}${current ? `<section class="card budget-card">${budgetBar(current, counted)}</section>` : ''}`, rows, eyeButton(), current);
-  const list = newestFirst(inCategory(expenses, current)), now = list.filter(t => t.date === today), earlier = list.filter(t => t.date !== today).slice(0, 5), on = current ? ` on ${esc(current)}` : '';
+  const list = newestFirst(inCategory(expenses, current)), now = list.filter(t => t.date === today), earlier = list.filter(t => t.date !== today).slice(0, 5), on = current ? ` on ${esc(labelOf(current))}` : '';
   return `<section class="today">${menuButton}${eyeButton()}
     <div class="pages"><div class="track" data-at="${at}">${all.map(name => sectionPage(name, counted, name === current)).join('')}</div></div>
-    <div class="under"><div class="dots" role="group" aria-label="Section">${all.map(name => `<button data-act="section" data-name="${esc(name)}" aria-label="${esc(name || 'Overall')}" aria-pressed="${name === current}"></button>`).join('')}</div><p class="small sync" data-sync></p></div></section>
+    <div class="under"><div class="dots" role="group" aria-label="Section">${all.map(name => `<button data-act="section" data-name="${esc(name)}" aria-label="${esc(labelOf(name) || 'Overall')}" aria-pressed="${name === current}"></button>`).join('')}</div><p class="small sync" data-sync></p></div></section>
     ${syncNote()}
-    <section class="recent"><h2>${current ? `${esc(current)} today` : 'Today'}</h2><div class="scroll">${now.length ? rows(now) : `<p class="card muted">Nothing spent${on} yet today.</p>`}
+    <section class="recent"><h2>${current ? `${esc(labelOf(current))} today` : 'Today'}</h2><div class="scroll">${now.length ? rows(now) : `<p class="card muted">Nothing spent${on} yet today.</p>`}
     ${earlier.length ? `<div class="between"><h2>Earlier</h2><a href="#/transactions" data-cat="${esc(current)}">See all</a></div>${rows(earlier, true)}` : ''}</div></section>`;
 }
 
@@ -197,11 +197,11 @@ function step(n) {
       <div class="picks"><button data-act="camera"><span class="tile">${icon('camera')}</span>${draft.photo ? 'Retake' : 'Use camera'}</button>
       <button data-act="choose"><span class="tile">${icon('image')}</span>Choose picture</button></div>
       <input type="file" accept="image/*" data-file id="choose-file" hidden><input type="file" accept="image/*" capture="environment" data-file id="native-camera" hidden>
-      <dl class="lines"><div><dt>Expense</dt><dd>${esc(draft.name)}</dd></div><div><dt>Amount</dt><dd>${peso(draft.amount)}</dd></div><div><dt>Category</dt><dd>${esc(draft.category)}</dd></div><div><dt>Paid with</dt><dd>${esc(draft.payment)}</dd></div><div><dt>Paid by</dt><dd>${esc(draft.paidBy)}</dd></div></dl>
+      <dl class="lines"><div><dt>Expense</dt><dd>${esc(draft.name)}</dd></div><div><dt>Amount</dt><dd>${peso(draft.amount)}</dd></div><div><dt>Category</dt><dd>${esc(labelOf(draft.category))}</dd></div><div><dt>Paid with</dt><dd>${esc(draft.payment)}</dd></div><div><dt>Paid by</dt><dd>${esc(draft.paidBy)}</dd></div></dl>
       <button class="main" data-act="save">${draft.photo ? 'Save expense' : 'Save without a picture'}</button>`;
   } else if (s.type === 'pick') {
     const options = s.options(), typed = value && !options.includes(value);
-    body = `<div class="picks">${options.map(o => `<button data-pick="${esc(o)}" aria-pressed="${o === value}"><span class="tile">${iconFor(o, s.field)}</span>${esc(o)}</button>`).join('')}
+    body = `<div class="picks">${options.map(o => `<button data-pick="${esc(o)}" aria-pressed="${o === value}"><span class="tile">${iconFor(o, s.field)}</span>${esc(s.field === 'category' ? labelOf(o) : o)}</button>`).join('')}
       ${s.fixed ? '' : `<button data-act="other" aria-expanded="${!!typed}"><span class="tile">${icon('plus')}</span>Others</button>`}</div>
       ${s.fixed ? '' : `<form class="other" data-form="step" ${typed ? '' : 'hidden'}><input name="v" aria-label="${s.hint}" placeholder="${s.hint}" value="${typed ? esc(value) : ''}" maxlength="60" autocomplete="off"><button class="main">Next</button></form>`}
       ${receipt && value && !typed ? '<button class="main go-on" data-act="keep">Continue</button>' : ''}`;
@@ -238,7 +238,7 @@ function dayChoice() {
 function review() {
   const d = draft, total = peso(d.amount), long = total.length > 11 ? ' long' : '';
   const names = { amount: ['Amount', 'cash'], name: ['Expense', 'tag'], date: ['Date', 'calendar'], category: ['Category', 'list'], payment: ['Paid with', 'card'], paidBy: ['Paid by', 'person'] };
-  const line = (s, n) => `<button data-act="revise" data-n="${n}">${icon(names[s.field][1])}<span>${names[s.field][0]}</span><b>${esc(s.field === 'amount' ? total : s.field === 'date' ? showDate(d.date, today) : d[s.field])}</b>${icon('right')}</button>`;
+  const line = (s, n) => `<button data-act="revise" data-n="${n}">${icon(names[s.field][1])}<span>${names[s.field][0]}</span><b>${esc(s.field === 'amount' ? total : s.field === 'date' ? showDate(d.date, today) : s.field === 'category' ? labelOf(d.category) : d[s.field])}</b>${icon('right')}</button>`;
   return `<div class="panel checkout"><div class="top"><button class="round" data-act="back" aria-label="Back">${icon('left')}</button><h1 id="ask">Review expense</h1><button class="round" data-act="cancel" aria-label="Cancel">${icon('close')}</button></div>
     <section class="bill"><div><small>Total amount</small><p class="bill-total${long}">${total}</p><p class="bill-name">${esc(d.name)}</p></div>
     ${d.photo ? `<button class="receipt-thumb" data-act="zoom" aria-label="View the receipt"><span class="shot"><img src="${esc(d.photo)}" alt="Your receipt"></span><small>${icon('search')}View</small></button>` : ''}</section>
@@ -249,7 +249,7 @@ function review() {
 
 function listing(current) {
   const groups = groupByDate(search(inCategory(filter.kind ? within(expenses, period(filter.kind, filter.date)) : expenses, filter.category), query));
-  if (!groups.length) return `<p class="card muted">${query ? 'Nothing matches your search.' : expenses.length ? `Nothing was spent${filter.category ? ` on ${esc(filter.category)}` : ''}${filter.kind ? ` in this ${filter.kind}` : ' yet'}.` : 'No expenses yet. The ones you add will be listed here.'}</p>`;
+  if (!groups.length) return `<p class="card muted">${query ? 'Nothing matches your search.' : expenses.length ? `Nothing was spent${filter.category ? ` on ${esc(labelOf(filter.category))}` : ''}${filter.kind ? ` in this ${filter.kind}` : ' yet'}.` : 'No expenses yet. The ones you add will be listed here.'}</p>`;
   const total = `<div class="period-total"><p class="hero">${money(sum(groups.flatMap(g => g.items)))}</p><p class="muted">${filter.kind === 'week' ? `${weekSpan(filter.date)}, ` : ''}${groups.reduce((n, g) => n + g.items.length, 0)} expense${groups.length === 1 && groups[0].items.length === 1 ? '' : 's'}</p></div>`;
   return (filter.kind || filter.category ? total : '') + groups.map(g => `<section class="day"><h2><span>${esc(showDate(g.date))}</span><span class="num">${money(g.total)}</span></h2>${rows(g.items, false, current)}</section>`).join('');
 }
@@ -274,7 +274,7 @@ function transactions(current) {
 function detail(id) {
   const t = expenses.find(t => t.id === id), back = wide.matches ? '' : `<div class="top"><button class="round" data-act="list" aria-label="Back to transactions">${icon('left')}</button></div>`;
   if (!t) return `${back}<p class="blank muted">This expense is no longer in your sheet.</p>`;
-  const lines = [['Date', showDate(t.date, undefined, true)], ['Time', showTime(t.time)], ['Category', t.category], ['Paid with', t.payment], ['Paid by', t.paidBy || 'Me'],
+  const lines = [['Date', showDate(t.date, undefined, true)], ['Time', showTime(t.time)], ['Category', labelOf(t.category)], ['Paid with', t.payment], ['Paid by', t.paidBy || 'Me'],
     ...(byOther(t) ? isOwed(t) ? [['Settled', 'Not yet']] : [['Settled date', showDate(t.settledDate, undefined, true)], ['Settled time', showTime(t.settledTime)]] : []),
     ['Google Sheets', t.waiting ? 'Waiting to sync' : 'Saved']];
   return `${back}<article class="detail${isOwed(t) ? ' owed' : ''}"><span class="tile large">${iconFor(t.category)}</span><h1>${esc(t.name)}</h1><p class="hero">${money(t.amount)}</p>
@@ -352,7 +352,7 @@ function editor() {
   const d = draft, pick = (field, label) => {
     const options = [...optionsOf(field)], value = d[field];
     if (value && !options.includes(value)) options.push(value);
-    return `<label>${label}<select name="${field}">${value ? '' : '<option value="">Not set</option>'}${options.map(o => `<option ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('')}${field === 'category' ? '</select></label>' : `<option value="${OTHER}">Others…</option></select></label>
+    return `<label>${label}<select name="${field}">${value ? '' : '<option value="">Not set</option>'}${options.map(o => `<option value="${esc(o)}" ${o === value ? 'selected' : ''}>${esc(field === 'category' ? labelOf(o) : o)}</option>`).join('')}${field === 'category' ? '</select></label>' : `<option value="${OTHER}">Others…</option></select></label>
       <input name="${field}Other" aria-label="Other ${label.toLowerCase()}" placeholder="Type it here" maxlength="60" autocomplete="off" hidden>`}`;
   };
   return `<div class="panel"><div class="top"><button class="round" data-act="cancel" aria-label="Cancel">${icon('close')}</button><h1 id="ask">Edit expense</h1><span class="round ghost"></span></div>
@@ -382,20 +382,33 @@ function look() {
     <h3>Color</h3><div class="swatches" role="group" aria-label="Color">${Object.entries(theme.colors).map(([v, name]) => pick('color', v, `<i data-color="${v}">${icon('check')}</i>${name}`)).join('')}</div></section>`;
 }
 
+const waitingNow = () => { const n = expenses.filter(t => t.waiting).length; return n ? `${n} ${n === 1 ? 'expense' : 'expenses'}` : ''; };
+
+let script = ''; // Loaded with the guide, because an iPhone copies only right after a tap.
+async function loadScript() { try { const r = await fetch('google/Code.gs'); if (r.ok) script = await r.text(); } catch { /* The button says so. */ } }
+
+/** How to put the script in the sheet, or a newer one. */
+function guide() {
+  const list = items => `<ol>${items.map(t => `<li>${t}</li>`).join('')}</ol>`, copy = '<button class="main" data-act="copy-script">Copy the script</button>';
+  const update = `<section class="card guide"><h2>Update the script</h2><p class="muted small">Your link and your passcode stay the same.</p>${list(['On a PC, open the sheet with your expenses and choose <b>Extensions &gt; Apps Script</b>.', 'Copy your own values from near the top and keep them: <b>PASSCODE</b>, and <b>SALARY_SHEET</b> and <b>GEMINI_KEY</b> if you filled them in.', 'Replace all the code with the script below, and put your own values back. Press <b>Ctrl+S</b>.', 'Choose <b>Deploy &gt; Manage deployments</b>, click the pencil, set <b>Version</b> to <b>New version</b>, and click <b>Deploy</b>.'])}${copy}</section>`;
+  const first = `<section class="card guide"><h2>Set up your sheet</h2><p class="muted small">Once, on a PC.</p>${list(['Open your Google Sheet and choose <b>Extensions &gt; Apps Script</b>.', 'Delete the code there and paste the script below.', 'Near the top, replace <b>CHANGE-ME</b> with a passcode of at least 8 characters. Keep the quote marks. Press <b>Ctrl+S</b>.', 'Choose <b>Deploy &gt; New deployment</b>, click the gear, and choose <b>Web app</b>.', 'Set <b>Execute as</b> to <b>Me</b> and <b>Who has access</b> to <b>Anyone</b>. Click <b>Deploy</b>.', 'Click <b>Authorize access</b> and choose your account. Google warns about your own script: click <b>Advanced</b>, then <b>Go to</b> your project, then <b>Allow</b>.', 'Copy the <b>Web app URL</b>, and enter it with your passcode in Settings here.'])}${copy}</section>`;
+  return `<div class="top"><button class="round" data-act="leave" aria-label="Back">${icon('left')}</button></div><div class="settings">${connection() ? update : first}</div>`;
+}
+
 function settings(link) {
   const c = connection(), from = link && readConnectLink(link);
   if (c && !from) return `<header class="page-head">${menuButton}<h1>Settings</h1></header>${syncNote()}
     <div class="settings">${categoryCard()}${mainCard()}${look()}
     <section class="card form"><h2>Google Sheets</h2><p class="muted" data-sync></p>
-    <div class="buttons"><button class="soft" data-act="sync">Sync now</button><button class="soft" data-act="copy">Copy link for another device</button></div>
-    <p class="muted small">The link contains your passcode, so send it only to yourself. On an iPhone, paste it into the app you opened from the Home Screen.</p>
-    <button class="plain" data-act="disconnect">Disconnect this device</button></section></div>`;
+    <div class="buttons"><button class="soft" data-act="sync">Sync now</button><button class="soft" data-act="copy">Copy code for another device</button></div>
+    <p class="muted small">Paste the code in Settings on the other device. It contains your passcode, so send it only to yourself.</p>
+    ${leaving ? `<p>Disconnect this device?${waitingNow() ? ` ${waitingNow()} not sent yet will stay on this device.` : ''} You need the link and passcode to connect again.</p><div class="buttons"><button class="soft danger" data-act="disconnect-now">Disconnect</button><button class="soft" data-act="stay">Cancel</button></div>` : '<button class="plain" data-act="disconnect">Disconnect this device</button>'}</section></div>`;
   return `<header class="page-head">${menuButton}<h1>${from ? 'Connect Google Sheets' : 'Settings'}</h1></header>
     <div class="settings"><form class="card form" data-form="connect">${from ? '' : '<h2>Connect Google Sheets</h2>'}<p>${from ? 'Connect this device to your sheet? Continue only if this link is your own.' : 'Do the one-time setup in your sheet first, then enter the two things from it here.'}</p>
-    <label>Web app link, or the link copied from your other device<input name="url" value="${esc(from?.url)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <label>Web app link, or the code copied from your other device<input name="url" value="${esc(from?.url)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
     <label>Passcode<input name="passcode" type="password" value="${esc(from?.passcode)}" autocomplete="off"></label>
     <p class="error" role="alert"></p><button class="main">Connect</button>
-    ${from ? '' : '<p><a href="https://github.com/shinobiryy/expense-tracker#connect-your-google-sheet" target="_blank" rel="noopener">How to set up the sheet</a></p>'}</form>${from ? '' : categoryCard() + mainCard() + look()}</div>`;
+    ${from ? '' : '<p><a href="#/guide">How to set up the sheet</a></p>'}</form>${from ? '' : categoryCard() + mainCard() + look()}</div>`;
 }
 
 // ---------- Rolling numbers after adding an expense ----------
@@ -446,6 +459,7 @@ function paint(html) {
 }
 
 function render() {
+  labels.of = lists().names || {};
   if ((location.hash.slice(1) || '/') !== lastRoute) closeViewer();
   const before = lastRoute, at0 = scroller().scrollTop;
   const route = location.hash.slice(1) || '/', [, page, arg] = route.split('/'), moved = route !== lastRoute, asking = page === 'add' || page === 'receipt' || page === 'edit' || page === 'settle';
@@ -486,20 +500,20 @@ function render() {
     fitAmount();
   } else {
     stopCamera();
-    if (moved) ownBudget = false;
+    if (moved) { ownBudget = renaming = leaving = false; if (page === 'guide' && !script) loadScript(); }
     if (page === 'budget' && !budgetName(arg)) return replace('#/settings');
     if (page === 'transactions') filter.kind = KINDS.includes(arg) ? arg : '';
     const id = page === 't' ? decodeURIComponent(arg || '') : '';
-    const fresh = paint(page === 'transactions' || (id && wide.matches) ? transactions(id) : id ? detail(id) : page === 'settings' ? settings() : page === 'budget' ? budgetPage(budgetName(arg)) : MANAGE[page] ? manage(MANAGE[page]) : page === 'connect' ? settings(`#${route}`) : home());
+    const fresh = paint(page === 'transactions' || (id && wide.matches) ? transactions(id) : id ? detail(id) : page === 'settings' ? settings() : page === 'budget' ? budgetPage(budgetName(arg)) : page === 'guide' ? guide() : MANAGE[page] ? manage(MANAGE[page]) : page === 'connect' ? settings(`#${route}`) : home());
     if (fresh || moved) { renderId++; if (id) { loadPhoto(id, renderId); loadPhoto(id, renderId, '#proof', true); } }
-    const at = { transactions: `#/transactions${filter.kind && `/${filter.kind}`}`, settings: '#/settings', connect: '#/settings', payments: '#/payments', budget: '#/settings' }[page === 't' ? 'transactions' : page] || '#/';
+    const at = { transactions: `#/transactions${filter.kind && `/${filter.kind}`}`, settings: '#/settings', connect: '#/settings', payments: '#/payments', budget: '#/settings', guide: '#/settings' }[page === 't' ? 'transactions' : page] || '#/';
     document.querySelectorAll('#nav a').forEach(a => a.getAttribute('href') === at ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   }
   sheet.hidden = !asking;
   if (route === '/') holdThenRoll();
   if (!asking) sheet.innerHTML = '';
   document.body.classList.toggle('asking', asking);
-  document.body.classList.toggle('no-add', page === 'settings' || page === 'connect' || page === 't' || page === 'budget' || !!MANAGE[page]);
+  document.body.classList.toggle('no-add', page === 'settings' || page === 'connect' || page === 't' || page === 'budget' || page === 'guide' || !!MANAGE[page]);
   setMenu(moved || asking ? false : menuOpen);
   colorEdge();
   showSyncStatus();
@@ -635,8 +649,8 @@ async function loadPhoto(id, current, into = '#photo', proof = false) {
 /** Redraws only screens that show stored data, so typing is never interrupted. */
 async function refresh() {
   expenses = (await db.all()).filter(t => t.waiting !== 'delete');
-  const typing = $('#budget-amount') || $('#new-item');
-  if (typing && typing.value !== typing.defaultValue) return showSyncStatus();
+  const typing = [...view.querySelectorAll('#budget-amount, #new-item, #category-name')].some(i => i.value !== i.defaultValue);
+  if (typing) return showSyncStatus();
   if (/^#?\/?(transactions(\/\w+)?|t\/.*|payments|budget\/.*)?$/.test(location.hash) || (location.hash === '#/settings' && connection())) render();
   else showSyncStatus();
 }
@@ -755,7 +769,8 @@ async function readReceipt() {
   d.receipt = { stage: 'reading', at: performance.now() };
   render();
   try {
-    const payments = optionsOf('payment'), categories = optionsOf('category'), { receipt: r } = await call('receipt', { photo, today, categories, payments });
+    const payments = optionsOf('payment'), categories = optionsOf('category'), asked = categories.map(c => isStandard(c) ? c : labelOf(c)), { receipt: r } = await call('receipt', { photo, today, categories: asked, payments });
+    if (r) r.category = categories[asked.indexOf(r.category)] || '';
     if (!r?.is_receipt) throw new Error('No receipt could be read in this picture. Try a sharper one.');
     const { unsure, ...found } = fromReceipt(r, new Date(), payments, categories);
     const dated = !unsure.includes('date');
@@ -928,7 +943,7 @@ const actions = {
     if (same(filter.category, name)) filter.category = '';
     actions.leave();
     const timer = setTimeout(runSync, HOLD);
-    toast(`${name} deleted`, () => { clearTimeout(timer); changeList('category', name, true); render(); runSync(); });
+    toast(`${labelOf(name)} deleted`, () => { clearTimeout(timer); changeList('category', name, true); render(); runSync(); });
   },
   leave() { visited ? history.back() : go('#/settings'); },
   section(b) { showSection(b.dataset.name); },
@@ -960,14 +975,17 @@ const actions = {
   'close-camera': stopCamera,
   'no-photo'() { delete draft.photo; draft.photoEdit = 'removed'; render(); },
   async copy() {
-    const link = connectLink(location.href.split('#')[0], connection());
-    try { await navigator.clipboard.writeText(link); toast('Link copied'); } catch { prompt('Copy this link:', link); }
+    try { await navigator.clipboard.writeText(connectCode(connection())); toast('Code copied'); } catch { toast('Could not copy. Tap the button again.'); }
   },
-  disconnect() {
-    const waiting = expenses.filter(t => t.waiting).length;
-    if (!confirm(`Disconnect this device from Google Sheets?${waiting ? ` ${waiting} expense(s) have not been sent yet and will stay on this device.` : ''}`)) return;
-    setConnection(null); syncError = ''; render();
+  async 'copy-script'() {
+    if (!script) { loadScript(); return toast('The script is still loading. Try again in a moment.'); }
+    try { await navigator.clipboard.writeText(script); toast('Script copied'); } catch { toast('Could not copy. Tap the button again.'); }
   },
+  rename() { renaming = !renaming; render(); if (renaming) $('#category-name').select(); },
+  // Asked on the page itself: a question of the browser would show the address of the site.
+  disconnect() { leaving = true; render(); $('[data-act=stay]').focus(); },
+  stay() { leaving = false; render(); },
+  'disconnect-now'() { leaving = false; setConnection(null); syncError = ''; render(); },
 };
 
 document.addEventListener('click', e => {
@@ -984,6 +1002,8 @@ document.addEventListener('click', e => {
   if (b.dataset.pick !== undefined) answer(b.dataset.pick); else actions[b.dataset.act](b);
 });
 listen(view);
+// No previews, menus or dragging of the links and buttons in the app, because those show the address of the site.
+for (const type of ['contextmenu', 'dragstart']) document.addEventListener(type, e => { if (e.target.closest?.('a, button:not(.shot), #nav')) e.preventDefault(); });
 // The frame takes the shape of its picture as soon as that is known.
 document.addEventListener('load', e => { const box = e.target.parentNode; if (box?.classList?.contains('shot')) { box.style.setProperty('--shape', e.target.naturalWidth / e.target.naturalHeight); box.classList.add('ready'); } }, true);
 document.addEventListener('change', e => {
@@ -1028,11 +1048,20 @@ document.addEventListener('submit', async e => {
     form.v.blur(); painted = ''; ownBudget = false;
     return setBudget(form.dataset.name, amount, 'Budget saved');
   }
+  if (form.dataset.form === 'rename') {
+    const { name } = form.dataset, label = form.v.value.trim().replace(/\s+/g, ' '), taken = nameTaken(label, optionsOf('category'), name), before = labels.of[name.toLowerCase()] || '';
+    if (taken) { error.textContent = `${labelOf(taken)} already uses this name.`; return form.v.focus(); }
+    const set = value => { changeList('names', name, value); painted = ''; render(); runSync(); };
+    renaming = false; form.v.blur();
+    set(label === name ? '' : label);
+    return toast('Name saved', () => set(before));
+  }
   if (form.dataset.form === 'list') {
     const { field } = form.parentNode.dataset, name = form.v.value.trim(), problem = form.parentNode.querySelector('.error');
-    const taken = name && optionsOf(field).find(o => o.toLowerCase() === name.toLowerCase());
-    problem.textContent = !name ? 'Type a name first.' : taken ? `${taken} is already in the list.` : '';
+    const taken = name && (field === 'category' ? nameTaken(name, optionsOf(field)) : optionsOf(field).find(o => o.toLowerCase() === name.toLowerCase()));
+    problem.textContent = !name ? 'Type a name first.' : taken ? field === 'category' && !same(labelOf(taken), name) ? `${labelOf(taken)} already uses this name.` : `${field === 'category' ? labelOf(taken) : taken} is already in the list.` : '';
     if (!name || taken) return form.v.focus();
+    if (field === 'category') changeList('names', name, ''); // It may have had another name before it was deleted.
     changeList(field, name, true);
     render(); $('#new-item').value = ''; $('#new-item').focus();
     toast(`${name} added`);

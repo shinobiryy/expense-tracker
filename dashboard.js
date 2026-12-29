@@ -1,5 +1,5 @@
 // The PC overview: one period at a time, and everything below the filters follows it.
-import { KINDS, breakdown, buckets, dateOf, daysSoFar, esc, money as peso, period, periodName, privacy, previousTotal, sum, ticks, within } from './logic.js';
+import { KINDS, breakdown, buckets, dateOf, daysSoFar, esc, labelOf, money as peso, period, periodName, privacy, previousTotal, sum, ticks, within } from './logic.js';
 import { icon, iconFor } from './icons.js';
 
 const short = n => n >= 1e6 ? `${+(n / 1e6).toFixed(2)}M` : `${+(n / 1e3).toFixed(1)}K`;
@@ -27,7 +27,7 @@ function chart(kind, columns, untimed) {
 
 function ranked(title, items, field) {
   return `<section class="card"><h2>${title}</h2><ul class="ranked">${items.map(g => `<li>
-    <span class="tile">${iconFor(g.name, field)}</span><div><p><b>${esc(g.name)}</b><span class="num">${peso(g.total)}</span></p>
+    <span class="tile">${iconFor(g.name, field)}</span><div><p><b>${esc(field === 'category' ? labelOf(g.name) : g.name)}</b><span class="num">${peso(g.total)}</span></p>
     <div class="track"><i data-width="${g.total / items[0].total * 100}"></i></div>
     <p class="muted small"><span>${g.count} ${g.count === 1 ? 'expense' : 'expenses'}</span><span class="num">${g.share < .01 ? 'Under 1' : Math.round(g.share * 100)}%</span></p></div></li>`).join('')}</ul></section>`;
 }
@@ -42,7 +42,7 @@ export function dashboard(all, { kind, date, table }, note, rows, eye, name = ''
     ${now ? '' : `<button class="soft" data-act="today">${kind === 'day' ? 'Today' : `This ${kind}`}</button>`}
     <label class="jump">Go to date<input type="date" id="jump" value="${now ? today : range.start}"></label></div>`;
   const head = `<header class="page-head"><h1>Overview</h1></header>${note}${filters}`;
-  const spent = !now ? 'Total spent' : kind === 'day' ? 'Spent today' : `Spent this ${kind}`, title = name ? `${esc(name)} ${spent.toLowerCase()}` : spent;
+  const spent = !now ? 'Total spent' : kind === 'day' ? 'Spent today' : `Spent this ${kind}`, title = name ? `${esc(labelOf(name))} ${spent.toLowerCase()}` : spent;
   const lead = `<div><div class="label"><h2 class="muted">${title}</h2>${eye}</div><p class="hero" data-roll="${kind}${date}">${peso(total)}</p><p class="muted">${comparison(kind, date, all, total)}</p></div>`;
   if (!list.length) return `${head}<section class="card"><div class="summary">${lead}</div></section>`;
   return `${head}

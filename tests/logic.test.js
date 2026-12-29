@@ -24,6 +24,19 @@ test('connect link round trip, only for Apps Script', () => {
   assert.equal(l.readConnectLink(l.connectLink('https://x.io/', { ...c, url: 'https://evil.com/exec' })), null);
   assert.equal(l.readConnectLink('hello'), null);
 });
+test('the code for another device has no address', () => {
+  const c = { url: 'https://script.google.com/macros/s/AbC_-1/exec', passcode: 'señor pass' }, code = l.connectCode(c);
+  assert.match(code, /^[\w-]+$/); assert.deepEqual(l.readConnectLink(` ${code}\n`), c); assert.equal(l.readConnectLink(c.url), null);
+});
+test('a category can get another name on screen', () => {
+  const op = add => ({ field: 'names', name: 'Food', add }), one = l.applyOps({}, [op('Personal budget')]);
+  assert.deepEqual(l.applyOps(one, []).names, { food: 'Personal budget' }); assert.equal(l.applyOps(one, [op('')]).names, undefined);
+  l.labels.of = one.names;
+  assert.deepEqual([l.labelOf('food'), l.labelOf('Gas'), l.labelOf(''), l.budgetTitle('Food'), l.budgetTitle('Gas')], ['Personal budget', 'Gas', '', 'Personal budget', 'Gas budget']);
+  assert.deepEqual([l.nameTaken('personal BUDGET', l.CATEGORIES), l.nameTaken('food', l.CATEGORIES), l.nameTaken('Food', l.CATEGORIES, 'Food'), l.nameTaken('Pets', l.CATEGORIES)], ['Food', 'Food', undefined, undefined]);
+  assert.equal(l.search([{ name: 'Rice', category: 'Food', payment: 'Cash' }], 'personal').length, 1);
+  l.labels.of = {};
+});
 test('commas appear while typing, and the cursor stays in place', () => {
   for (const [t, out] of [['1', '1'], ['1250', '1,250'], ['1,2505', '12,505'], ['1234567.891', '1,234,567.89'], ['12.', '12.'], ['1.2.3', '1.23'], ['007', '7'], ['0.5', '0.5'], ['abc', ''], ['', '']]) assert.equal(l.typeAmount(t).text, out, t);
   assert.deepEqual(l.typeAmount('19,234', 2), { text: '19,234', caret: 2 });

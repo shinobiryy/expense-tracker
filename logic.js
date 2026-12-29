@@ -86,17 +86,20 @@ const lower = s => s.trim().toLowerCase();
 export function applyOps(lists, ops) {
   const out = {};
   for (const f of ['category', 'payment']) out[f] = { added: [...lists?.[f]?.added || []], removed: [...lists?.[f]?.removed || []] };
-  const budgets = structuredClone(lists?.budgets || {});
+  const budgets = structuredClone(lists?.budgets || {}), names = { ...lists?.names };
   for (const { field, name, add, month } of ops) {
     const l = out[field], key = lower(name);
     // The budget of one category, from this month on: an amount, 0 for none, or 'auto'. Three years back is plenty.
     if (field === 'budgets') { budgets[key] = Object.fromEntries(Object.entries({ ...budgets[key], [month]: add }).sort().slice(-36)); continue; }
+    // Another name for a category on screen. Empty goes back to its own.
+    if (field === 'names') { if (add) names[key] = add; else delete names[key]; continue; }
     if (!l) continue; // From an earlier version.
     l.added = l.added.filter(n => lower(n) !== key);
     l.removed = l.removed.filter(n => n !== key);
     if (add) l.added.push(name.trim()); else l.removed.push(key);
   }
   if (Object.keys(budgets).length) out.budgets = budgets;
+  if (Object.keys(names).length) out.names = names;
   return out;
 }
 
@@ -115,6 +118,15 @@ export function choices(standard, list, field, { added = [], removed = [] } = {}
 /** The standard categories always stay, because each has its own column in the Salary Strat tab. */
 export const categoriesOf = ({ added = [] } = {}) => choices(CATEGORIES, [], 'category', { added });
 export const isStandard = name => CATEGORIES.some(c => lower(c) === lower(name));
+
+/** The names given to categories. Only what is on screen changes: the sheet and the budgets keep the original, so nothing gets lost. */
+export const labels = { of: {} };
+export const labelOf = name => labels.of[lower(name || '')] || name || '';
+/** "Food budget", but not "Personal budget budget". */
+export const budgetTitle = name => /budget$/i.test(labelOf(name)) ? labelOf(name) : `${labelOf(name)} budget`;
+/** The category that already uses this name, as its original or its new one. */
+export const nameTaken = (text, categories, except) => categories.find(c => c !== except && [c, labelOf(c)].some(n => lower(n) === lower(text)));
+
 /** The expenses of one category. An empty name means everything. */
 export const inCategory = (list, name) => name ? list.filter(t => lower(t.category || '') === lower(name)) : list;
 
@@ -144,9 +156,11 @@ export const validUrl = u => /^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]
 const b64 = s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
 export const connectLink = (base, { url, passcode }) => `${base}#/connect/${b64(JSON.stringify([url, passcode]))}`;
+/** The same without an address, to paste in the settings of another device. */
+export const connectCode = c => connectLink('', c).split('/').pop();
 export function readConnectLink(text) {
   try {
-    const [url, passcode] = JSON.parse(unb64(/#\/connect\/([\w-]+)/.exec(text)[1]));
+    const [url, passcode] = JSON.parse(unb64(/(?:#\/connect\/|^\s*)([\w-]+)\s*$/.exec(text)[1]));
     return validUrl(url) && typeof passcode === 'string' ? { url, passcode } : null;
   } catch { return null; }
 }
@@ -306,5 +320,5 @@ function columnToday({ from, end, budget, other }, col, list, date) {
 
 export const search = (list, q) => {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  return list.filter(t => { const s = `${t.name} ${t.category} ${t.payment} ${byOther(t) ? `${t.paidBy} ${isOwed(t) ? 'unsettled' : 'settled'}` : ''}`.toLowerCase(); return words.every(w => s.includes(w)); });
+  return list.filter(t => { const s = `${t.name} ${labelOf(t.category)} ${t.payment} ${byOther(t) ? `${t.paidBy} ${isOwed(t) ? 'unsettled' : 'settled'}` : ''}`.toLowerCase(); return words.every(w => s.includes(w)); });
 };

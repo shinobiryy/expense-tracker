@@ -23,6 +23,9 @@ test('every color has all its shades and stays readable', () => {
     ]) assert.ok(contrast(a, b) >= 4.5, `${n} ${what}: ${contrast(a, b).toFixed(2)}`);
   }
 });
+test('the app shows no address of the site or its code', () => {
+  for (const f of ['app.js', 'dashboard.js', 'index.html', 'sync.js', 'manifest.json', 'google/Code.gs']) assert.doesNotMatch(file(f), /github|target="_blank"|\b(confirm|prompt|alert)\(/i, f);
+});
 test('styles use only colors that exist, and the offline copy has every file', () => {
   const known = new Set([...(file('colors.css') + file('styles.css')).matchAll(/--([\w-]+):/g)].map(m => m[1]));
   for (const [, v] of file('styles.css').matchAll(/var\(--([\w-]+)/g)) assert.ok(known.has(v) || ['axis', 'shape'].includes(v), v);

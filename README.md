@@ -57,7 +57,7 @@ Never put the key anywhere public. It stays in your own script.
 
 ### Your other devices
 
-On the connected device, open **Settings > Copy link for another device** and send the link to yourself. It contains your passcode, so do not share it. On an iPhone, add the app to the Home Screen first, open it from there, and paste the link in **Settings**.
+On the connected device, open **Settings > Copy code for another device** and send the code to yourself. It contains your passcode, so do not share it. On an iPhone, add the app to the Home Screen first, open it from there. Paste the code in **Settings**.
 
 ## Good to know
 
@@ -65,7 +65,7 @@ On the connected device, open **Settings > Copy link for another device** and se
 - Swipe an expense to the left to edit or delete it, or open it and use the buttons there. You can also change its row in the sheet. Keep the columns in their order.
 - An expense that someone else paid is red until you open it and tap **Mark as settled**. You can set the date and time and add a picture as proof. It counts in your spending from the day of the expense.
 - Deleting an expense also moves its pictures to the Drive trash.
-- **Settings > Categories and budgets** adds categories and sets a budget for each, for the month from the 14th to the 13th. Food, Bills and Gas can follow the Salary Strat tab (**Automatic**) or use an amount of your own. What is left for Food is shared equally over the remaining days, so its bar is about today. The other bars show what is left of the whole month.
+- **Settings > Categories and budgets** adds and renames categories and sets a budget for each. A new name changes only what the app shows: the sheet keeps the original. Budgets are for the month from the 14th to the 13th. Food, Bills and Gas can follow the Salary Strat tab (**Automatic**) or use an amount of your own. What is left for Food is shared equally over the remaining days, so its bar is about today. The other bars show what is left of the whole month.
 - **Modes of payment** in the menu adds or deletes the buttons you choose from. Ones that you type while adding an expense are offered next time too.
 - Until an expense is synced, it exists only on that device. Do not clear the browser data before then.
 - After changing the script, use **Deploy > Manage deployments > Edit > New version**, so the link stays the same.
