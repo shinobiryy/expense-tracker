@@ -6,11 +6,11 @@ Tap **Add expense** and answer one question at a time: what it was, how much, ca
 
 Tap **Add receipt** to take or choose a picture of a receipt instead. The app fills in the name (the item when there is only one, otherwise the store), the total and the date, and suggests the category and mode of payment. You check the answers one by one, choose whether it counts on the day of the receipt or today, and then save it. This needs internet and a one-time setup, see below.
 
-On a phone it opens on what you spent today, with **Add expense** at the bottom. Swipe from left to right for transactions by day, week, month or year, and for the settings. On a PC it has an **Overview** of your spending by day, week, month or year: the total compared with the period before, a chart, and the split by category and mode of payment. Click a column to open that day or month. Weeks start on Sunday.
+On a phone it opens on what you spent today, this week and this month, with **Add expense** at the bottom. Swipe the colored part to the left to see one category at a time: what you spent on it, what is left of its budget, and only its expenses below. Choose which section comes first in **Settings > Main section**. From the first section, swipe from left to right for transactions by day, week, month or year, and for the settings. On a PC it has an **Overview** of your spending by day, week, month or year: the total compared with the period before, a chart, and the split by category and mode of payment. Click a column to open that day or month. Weeks start on Sunday.
 
 The eye next to **Spent today** hides all amounts on that device. Tap it again to show them.
 
-Choose **Automatic**, **Light** or **Dark** in **Settings > Appearance**, and one of six colors for the gradient, the buttons and the charts. Automatic follows your device. Each device keeps its own choice.
+Choose **Automatic**, **Light** or **Dark** in **Settings > Appearance**, and one of twelve colors for the gradient, the buttons and the charts. Automatic follows your device. Each device keeps its own choice.
 
 ## Connect your Google Sheet
 
@@ -37,7 +37,7 @@ Do this when the app says the script in your sheet needs an update. Your link an
 
 ### Log in a Salary Strat tab too (optional)
 
-The script can also write every expense in another spreadsheet of yours, in a tab named **Salary Strat**: the amount (negative) in column P for Food, J for Bills or N for Gas, and the description in the column to the right. What someone else paid is logged once it is settled. The app takes the daily budget for Food from there. On the 14th the script copies the month below itself, empties the entries, hides the old month, and points `G7` of the **Main Sheet** tab at the new balance.
+The script can also write every expense in another spreadsheet of yours, in a tab named **Salary Strat**: the amount (negative) in column P for Food, J for Bills or N for Gas, and the description in the column to the right. What someone else paid is logged once it is settled. Other categories you add go to column P too. The app takes the automatic budgets for Food, Bills and Gas from there. On the 14th the script copies the month below itself, empties the entries, hides the old month, and points `G7` of the **Main Sheet** tab at the new balance.
 
 1. Paste the ID of that spreadsheet in `SALARY_SHEET` near the top of the script, and press **Ctrl+S**.
 2. Choose **tryNextMonthOnACopy** next to **Run** to see the next month in a test copy of the spreadsheet. Delete the copy afterwards.
@@ -65,7 +65,7 @@ On the connected device, open **Settings > Copy link for another device** and se
 - Swipe an expense to the left to edit or delete it, or open it and use the buttons there. You can also change its row in the sheet. Keep the columns in their order.
 - An expense that someone else paid is red until you open it and tap **Mark as settled**. You can set the date and time and add a picture as proof. It counts in your spending from the day of the expense.
 - Deleting an expense also moves its pictures to the Drive trash.
-- **Budgets and limits** in the menu sets a budget for the month from the 14th to the 13th. What is left of it is shared equally over the remaining days, so money you did not spend yesterday is added to them. The home screen shows what is left for today.
+- **Settings > Categories and budgets** adds categories and sets a budget for each, for the month from the 14th to the 13th. Food, Bills and Gas can follow the Salary Strat tab (**Automatic**) or use an amount of your own. What is left for Food is shared equally over the remaining days, so its bar is about today. The other bars show what is left of the whole month.
 - **Modes of payment** in the menu adds or deletes the buttons you choose from. Ones that you type while adding an expense are offered next time too.
 - Until an expense is synced, it exists only on that device. Do not clear the browser data before then.
 - After changing the script, use **Deploy > Manage deployments > Edit > New version**, so the link stays the same.

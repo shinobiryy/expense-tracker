@@ -22,7 +22,7 @@ const GEMINI_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite']; // The seco
 
 const TAB = 'Expenses';
 const PHOTO_FOLDER = 'Expense Tracker Photos';
-const VERSION = 5;
+const VERSION = 6;
 const HEADERS = ['Date', 'Time', 'Expense', 'Amount', 'Category', 'Paid with', 'Photo', 'ID', 'Paid by', 'Settled date', 'Settled time', 'Proof', 'Salary Strat'];
 const PHOTO = 7, ID = 8, PAID_BY = 9, PROOF = 12, LOGGED = 13; // Column numbers.
 const FORMATS = ['yyyy-mm-dd', 'h:mm am/pm', 'General', '#,##0.00', 'General', 'General', 'General', 'General', 'General', 'yyyy-mm-dd', 'h:mm am/pm', 'General', 'General'];
@@ -533,7 +533,7 @@ function relog_(at, x) {
   else { cells.clearContent(); if (x) mark_(at, again); }
 }
 
-/** The budget of this month, for the app. It is the one of column P, and `other` is what was spent there without the app. */
+/** The budgets of this month, for the app: Bills in J, Gas in N and Food in P. `other` is what was spent there without the app. */
 function salary_() {
   if (!SALARY_SHEET) return null;
   try {
@@ -541,8 +541,14 @@ function salary_() {
     if (today_(book) >= lastMonth_(book).end || list_().some(function (r) { return r.logged.indexOf(WAITING) === 0; })) locked_(function () { currentMonth_(book); logWaiting_(); });
     SpreadsheetApp.flush();
     const m = lastMonth_(book);
-    const mine = list_().filter(function (r) { return /^P\d/.test(r.logged) && due_(r) >= m.from && due_(r) < m.end; }).reduce(function (sum, r) { return sum + cents_(r.amount); }, 0);
-    return { from: m.from, end: m.end, budget: m.budget, other: (cents_(m.budget) - cents_(m.balance) - mine) / 100, cell: 'P' + (m.start + 2) };
+    const rows = list_(), columns = {};
+    ['J', 'N', 'P'].forEach(function (col) {
+      const budget = Number(m.at(m.start + 2, COL[col])) || 0, left = Number(m.at(m.total, COL[col])) || 0;
+      const mine = rows.filter(function (r) { return r.logged[0] === col && /^\d/.test(r.logged.slice(1)) && due_(r) >= m.from && due_(r) < m.end; }).reduce(function (sum, r) { return sum + cents_(r.amount); }, 0);
+      columns[col] = { budget: budget, other: (cents_(budget) - cents_(left) - mine) / 100, cell: col + m.total };
+    });
+    // Versions of the app before the sections read only the budget of column P.
+    return { from: m.from, end: m.end, budget: columns.P.budget, other: columns.P.other, cell: 'P' + (m.start + 2), columns: columns };
   } catch (err) {
     return { error: String(err.message || err) };
   }

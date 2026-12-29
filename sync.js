@@ -28,9 +28,9 @@ const LISTS = 'expense-lists';
 const stored = () => { try { return JSON.parse(localStorage.getItem(LISTS)) || { base: {}, ops: [] }; } catch { return { base: {}, ops: [] }; } };
 const store = s => localStorage.setItem(LISTS, JSON.stringify(s));
 export const lists = () => { const s = stored(); return applyOps(s.base, s.ops); };
-export const changeList = (field, name, add) => { const s = stored(); s.ops.push({ field, name, add }); store(s); };
+export const changeList = (field, name, add, month) => { const s = stored(); s.ops.push({ field, name, add, month }); store(s); };
 
-// The budget in the user's Salary Strat tab, when the script is set up for it: { from, end, budget, other, cell } or { error }.
+// The budget in the user's Salary Strat tab, when the script is set up for it: { from, end, budget, other, cell, columns } or { error }.
 const SALARY = 'expense-salary';
 export const salary = () => { try { return connection() && JSON.parse(localStorage.getItem(SALARY)); } catch { return null; } };
 function storeSalary(s) {

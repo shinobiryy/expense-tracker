@@ -12,7 +12,7 @@ const glow = h => h.slice(1, 7).match(/../g).map(x => parseInt(x, 16) / 255).map
 const contrast = (a, b) => { const [x, y] = [glow(a), glow(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
 
 test('every color has all its shades and stays readable', () => {
-  assert.equal(names.length, 6);
+  assert.equal(names.length, 12);
   for (const n of names) {
     assert.deepEqual(Object.keys(light(n)), Object.keys(light('green')), n);
     assert.deepEqual(Object.keys(dark(n)), Object.keys(dark('green')), n);

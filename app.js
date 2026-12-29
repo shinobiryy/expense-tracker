@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import { call, changeList, connection, lists, salary, setConnection, sync } from './sync.js';
 import {
-  CATEGORIES, budgetMonth, budgetSpan, budgetToday, KINDS, PAYMENTS, PEOPLE, byOther, isOwed, choices, connectLink, dateOf, dayNote, esc, fromReceipt, groupByDate, monthTotal, newestFirst, parseAmount, period, periodName, peso, salaryToday,
+  budgetMonth, budgetOf, budgetSpan, categoriesOf, chosenBudget, inCategory, isStandard, KINDS, PAYMENTS, PEOPLE, byOther, isOwed, choices, connectLink, dateOf, dayNote, esc, fromReceipt, groupByDate, newestFirst, parseAmount, period, periodName, peso,
   readConnectLink, search, shift, showDate, showTime, sum, timeOf, toDate, typeAmount, validUrl, money, privacy, weekSpan, within,
 } from './logic.js';
 import { roll } from './roll.js';
@@ -14,7 +14,7 @@ let expenses = [], draft = null, stream = null, syncError = '', outdated = false
 const HOLD = 6000; // How long a deletion can be undone, in milliseconds.
 let today = dateOf(new Date());
 // What the PC overview shows, and what the transactions list shows. An empty kind means everything.
-const shown = { kind: 'day', date: today, table: false }, filter = { kind: '', date: today };
+const shown = { kind: 'day', date: today, table: false }, filter = { kind: '', date: today, category: '' };
 // Just added: listed at once, but counted in the totals only when the numbers roll.
 const held = new Set();
 let holdTimer = null, rolling = null;
@@ -25,7 +25,7 @@ const menuButton = `<button class="menu-button" data-act="menu">Menu</button>`; 
 const STEPS = [
   { field: 'name', ask: 'What was the expense?', type: 'text', hint: 'Lunch at Jollibee' },
   { field: 'amount', ask: 'How much was it?', type: 'amount' },
-  { field: 'category', ask: 'What category?', type: 'pick', options: () => CATEGORIES, fixed: true },
+  { field: 'category', ask: 'What category?', type: 'pick', options: () => optionsOf('category'), fixed: true },
   { field: 'payment', ask: 'How did you pay?', type: 'pick', options: () => optionsOf('payment'), hint: 'Type a mode of payment' },
   { field: 'paidBy', ask: 'Who paid?', type: 'pick', options: () => optionsOf('paidBy'), hint: 'Type a name' },
   { field: 'photo', ask: 'Add a picture?', type: 'photo' },
@@ -40,11 +40,17 @@ const CHECK = [
 ];
 const steps = () => draft?.receipt ? CHECK : STEPS;
 const LOADING = ['Sending your picture', 'Finding the store name', 'Reading the small print', 'Adding up the centavos', 'Looking for the date', 'Squinting at the faded ink', 'Double-checking the total', 'Matching your categories', 'Smoothing out the wrinkles', 'Almost there'];
-const TIPS = ['Swipe an expense to the left to edit or delete it.', 'Lay the receipt flat, in good light, for the best result.', 'Tap the eye on the home screen to hide your amounts.', 'What you don’t spend today is shared over the days that remain.', 'Swipe to the right on the home screen to open the menu.'];
+const TIPS = ['Swipe the amount on the home screen to the left to see one category.', 'Swipe an expense to the left to edit or delete it.', 'Lay the receipt flat, in good light, for the best result.', 'Tap the eye on the home screen to hide your amounts.', 'What you don’t spend today is shared over the days that remain.', 'Swipe to the right on the home screen to open the menu.'];
 
 // Drawn at once, inside the tap, so that phones open the keyboard for the next question.
-// The categories are fixed: each has its own column in the Salary Strat tab.
-const optionsOf = field => field === 'category' ? CATEGORIES : choices({ category: CATEGORIES, payment: PAYMENTS, paidBy: PEOPLE }[field], expenses, field, lists()[field]);
+const optionsOf = field => field === 'category' ? categoriesOf(lists().category) : choices({ payment: PAYMENTS, paidBy: PEOPLE }[field], expenses, field, lists()[field]);
+const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
+
+// The sections of the home screen: everything together (an empty name) and each category. The main one comes first, and the app opens with it.
+let section = null, ownBudget = false;
+const MAIN = 'expense-main', mainSection = () => optionsOf('category').find(c => same(c, localStorage.getItem(MAIN))) || '';
+const sections = () => { const first = mainSection(); return [first, ...['', ...optionsOf('category')].filter(c => c !== first)]; };
+const sectionNow = () => { const all = sections(); return all.find(c => section !== null && same(c, section)) ?? all[0]; };
 const go = hash => { history.pushState(null, '', hash); render(); };
 const replace = hash => { history.replaceState(null, '', hash); render(); };
 function toast(text, undo) {
@@ -96,46 +102,89 @@ function rows(list, dated, current) {
     <span class="much"><b>${money(t.amount)}</b><small>${t.waiting ? 'Waiting to sync' : dated ? esc([showDate(t.date), showTime(t.time)].filter(Boolean).join(', ')) : showTime(t.time)}</small></span></a></li>`).join('')}</ul>`;
 }
 
-/** The budget comes from the Salary Strat tab when that is connected, otherwise from the budget page. */
 const linked = () => salary()?.budget !== undefined;
-const budgetNow = list => linked() ? salaryToday(salary(), list, today) : budgetToday(lists().budget, list, today);
+const budgetFor = (name, list = expenses) => budgetOf(name, { budgets: lists().budgets, salary: salary() }, list, today);
+const budgetName = arg => { try { return optionsOf('category').find(c => same(c, decodeURIComponent(arg || ''))); } catch { return ''; } };
+const budgetLink = name => `#/budget/${encodeURIComponent(name)}`;
+const GUIDE = 'https://github.com/shinobiryy/expense-tracker#update-the-script';
 
-/** How much may still be spent today, with a bar that fills up. Tapping it opens the budget. */
-function budgetBar(counted) {
-  const b = budgetNow(counted);
-  if (!b) return '<a class="budget none" href="#/budget">Set a monthly budget</a>';
-  const over = b.left < 0;
-  return `<a class="budget${over ? ' over' : ''}" href="#/budget"><span class="between"><span><b data-roll="left${today}">${money(Math.abs(b.left))}</b> ${over ? `over today’s ${linked() ? 'food ' : ''}budget` : `left ${linked() ? 'for food ' : ''}today`}</span><small>of ${money(b.daily)}</small></span>
-    <span class="meter"><i data-width="${privacy.on ? 0 : Math.round(b.used * 1000) / 10}"></i></span></a>`;
+/** Saves a budget from this month on. Undo puts back what there was. */
+function setBudget(name, value, text) {
+  const { start } = budgetMonth(today), before = chosenBudget(lists().budgets, name, today);
+  changeList('budgets', name, value, start); render(); runSync();
+  toast(text, before === value ? undefined : () => { changeList('budgets', name, before, start); painted = ''; render(); runSync(); });
+}
+
+/** How much of a budget is left, with a bar that fills up: for today when it is shared over the days, otherwise for the month. */
+function budgetBar(name, counted) {
+  const b = budgetFor(name, counted), key = esc(`${name}${today}`);
+  if (!b) return `<a class="budget none" href="${budgetLink(name)}">Set a monthly budget</a>`;
+  if (b.stale) return `<a class="budget none" href="${GUIDE}" target="_blank" rel="noopener">Update the script in your sheet to see this budget</a>`;
+  const left = b.byDay ? b.left : b.monthLeft, over = left < 0, used = b.byDay ? b.used : b.monthUsed;
+  return `<a class="budget${over ? ' over' : ''}" href="${budgetLink(name)}"><span class="between"><span><b data-roll="left${key}">${money(Math.abs(left))}</b> ${over ? 'over budget' : 'left'} ${b.byDay ? 'today' : `until ${monthDay(shift('day', b.end, -1))}`}</span><small>of ${money(b.byDay ? b.daily : b.amount)}</small></span>
+    <span class="meter"><i data-bar="${key}" data-width="${privacy.on ? 0 : Math.round(used * 1000) / 10}"></i></span></a>`;
 }
 
 const monthDay = date => new Date(`${date}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
-function budgetPage() {
-  const b = budgetNow(expenses), { start, end } = budgetMonth(today), last = shift('day', end, -1);
-  const line = (name, value, bad) => `<div><dt>${name}</dt><dd${bad ? ' class="bad"' : ''}>${value}</dd></div>`;
-  return `<header class="page-head">${menuButton}<h1>Budgets and limits</h1></header><section class="manage budget-page">
-    ${linked() ? `<p class="muted">${budgetSpan(today)}. The budget comes from cell ${esc(salary().cell)} of your Salary Strat tab. Change it there.</p>` : `<form data-form="budget"><label for="budget-amount">Budget for ${budgetSpan(today)}</label>
-    <div class="add-item"><input id="budget-amount" name="v" data-amount inputmode="decimal" autocomplete="off" placeholder="₱0.00" value="${b ? (privacy.on ? '' : typeAmount(String(b.amount)).text) : ''}"><button class="main">Save</button></div>
+/** The budget of one category: automatic or an amount of your own, and what is left of it. */
+function budgetPage(name) {
+  const b = budgetFor(name), chosen = chosenBudget(lists().budgets, name, today), { start, end } = budgetMonth(today), last = monthDay(shift('day', end, -1));
+  const canAuto = isStandard(name) && linked(), auto = canAuto && chosen === 'auto' && !ownBudget, title = esc(name), data = `data-name="${title}"`;
+  const line = (label, value, bad) => `<div><dt>${label}</dt><dd${bad ? ' class="bad"' : ''}>${value}</dd></div>`;
+  const left = (n, label) => n < 0 ? line('Over by', money(-n), true) : line(label, money(n));
+  return `<div class="top"><button class="round" data-act="leave" aria-label="Back">${icon('left')}</button></div><header class="page-head"><h1>${title} budget</h1></header><section class="manage budget-page">
+    ${canAuto ? `<div class="segments" role="group" aria-label="Where the budget comes from"><button id="auto-budget" data-act="auto-budget" ${data} aria-pressed="${auto}">Automatic</button><button id="own-budget" data-act="own-budget" aria-pressed="${!auto}">My own amount</button></div>` : ''}
+    ${auto ? b?.stale ? `<a class="note" href="${GUIDE}" target="_blank" rel="noopener"><span><b>Update the script in your sheet</b>The script there does not send this budget yet. Tap to see how.</span>${icon('right')}</a>` : `<p class="muted">${budgetSpan(today)}. ${b ? `Follows your Salary Strat tab, where cell ${esc(b.cell)} shows what is left.` : 'There is no budget for this in your Salary Strat tab.'}</p>`
+      : `<form data-form="budget" ${data}><label for="budget-amount">Budget for each month, from the 14th to the 13th</label>
+    <div class="add-item"><input id="budget-amount" name="v" data-amount inputmode="decimal" autocomplete="off" placeholder="₱0.00" value="${chosen > 0 && !privacy.on ? typeAmount(String(chosen)).text : ''}"><button class="main">Save</button></div>
     <p class="error" role="alert"></p></form>`}
-    ${b ? `<h2>Today</h2><dl class="lines">${line('Budget for today', money(b.daily))}${line(linked() ? 'Spent on food today' : 'Spent today', money(b.today))}${b.left < 0 ? line('Over by', money(-b.left), true) : line('Left for today', money(b.left))}</dl>
-    <h2>This budget month</h2><dl class="lines">${line('Budget', money(b.amount))}${line(`Spent since ${monthDay(start)}`, money(b.spent))}${b.monthLeft < 0 ? line('Over by', money(-b.monthLeft), true) : line('Left', money(b.monthLeft))}${line('Days left, with today', b.days)}</dl>` : ''}
-    <p class="muted small">Each budget month runs from the 14th to the 13th. What is left of it is shared equally over the days until ${monthDay(last)}. Whatever you don’t spend today is added to the days that remain, and if you spend more, those days get less. ${linked() ? 'It is for Food only: Bills and Gas go to their own columns. What someone else paid counts from the day you settle it. Entries you typed in the sheet yourself count as spent before today.' : 'The same budget continues every month until you change it.'}</p>
-    ${b && !linked() ? '<button class="plain" data-act="no-budget">Remove budget</button>' : ''}</section>`;
+    ${b && !b.stale && !(ownBudget && chosen === 'auto') ? `${b.byDay ? `<h2>Today</h2><dl class="lines">${line('Budget for today', money(b.daily))}${line('Spent today', money(b.today))}${left(b.left, 'Left for today')}</dl>` : ''}
+    <h2>This budget month</h2><dl class="lines">${line('Budget', money(b.amount))}${line(`Spent since ${monthDay(start)}`, money(b.spent))}${left(b.monthLeft, 'Left')}${line('Days left, with today', b.days)}</dl>` : ''}
+    <p class="muted small">${same(name, 'Food') ? `What is left is shared equally over the days until ${last}. Whatever you don’t spend today is added to the days that remain, and if you spend more, those days get less.` : `The home screen shows what is left until ${last}.`} What someone else paid counts from the day you settle it.${auto ? ' Entries you typed in the sheet yourself count too.' : ' Your own amount continues every month until you change it.'}${linked() && !isStandard(name) ? ` In Salary Strat, ${title} is logged in the personal expenses column, so it also lowers an automatic Food budget.` : ''}</p>
+    ${chosen > 0 && !canAuto ? `<button class="plain" data-act="no-budget" ${data}>Remove budget</button>` : ''}
+    ${isStandard(name) ? '' : `<button class="soft danger delete-category" data-act="remove-category" ${data}>${icon('trash')}Delete ${title}</button><p class="muted small">Past expenses keep this category.</p>`}</section>`;
+}
+
+const chips = (names, picked, act, all, label) => `<div class="chips" role="group" aria-label="${label}">${names.map(n => `<button data-act="${act}" data-name="${esc(n)}" id="${act}-${esc(n.toLowerCase().replace(/\s+/g, '-'))}" aria-pressed="${n === picked}">${esc(n || all)}</button>`).join('')}</div>`;
+
+function categoryCard() {
+  const about = name => { const b = budgetFor(name); return !b ? 'No budget' : b.stale ? 'Automatic, needs the new script' : `${money(b.amount)} a month${b.auto ? ', automatic' : ''}`; };
+  return `<section class="card"><h2>Categories and budgets</h2><p class="muted small">Each category is a section on the home screen. Tap one to set its budget.</p>
+    <ul class="items links">${optionsOf('category').map(n => `<li><a href="${budgetLink(n)}"><span class="tile">${iconFor(n)}</span><span class="what"><b>${esc(n)}</b><small>${about(n)}</small></span>${icon('right')}</a></li>`).join('')}</ul>
+    <div data-field="category"><form data-form="list" class="add-item"><input id="new-item" name="v" aria-label="New category" placeholder="New category" maxlength="24" autocomplete="off"><button class="main">Add</button></form><p class="error" role="alert"></p></div></section>`;
+}
+
+const mainCard = () => `<section class="card"><h2>Main section</h2><p class="muted small">The home screen opens with this one. Kept on this device.</p>${chips(['', ...optionsOf('category')], mainSection(), 'main-section', 'Overall', 'Main section').replace('chips', 'chips wrap')}</section>`;
+
+/** What saving this means for the budgets. */
+function countNote(d) {
+  if (byOther(d)) return `${esc(d.paidBy)} paid. It is logged in your budget once you settle it`;
+  const b = budgetFor(d.category), { start, end } = budgetMonth(today);
+  if (!b || b.stale) return 'Counts in your spending';
+  if (b.byDay) return dayNote(d.date, today);
+  return d.date >= start && d.date < end ? `Counts in this month’s ${esc(d.category)} budget` : `Won’t count in this month’s ${esc(d.category)} budget`;
+}
+
+/** One section on a phone: what was spent today, this week and this month. A category also has its budget. */
+function sectionPage(name, counted, current) {
+  const list = inCategory(counted, name), of = kind => sum(within(list, period(kind, today))), key = esc(`${name}${today}`), total = of('day');
+  const also = (kind, label) => `<a href="#/transactions/${kind}" data-cat="${esc(name)}"><span>${label}</span><b data-roll="${kind}${key}">${money(of(kind))}</b></a>`;
+  return `<div class="page" ${current ? '' : 'inert'}><h1>${name ? `${esc(name)} spent today` : 'Spent today'}</h1>
+    <p class="huge${privacy.on ? ' stars' : ''}" data-fit="${privacy.on ? '₱10,000.00' : peso(total)}" data-roll="day${key}">${money(total)}</p>
+    ${name ? budgetBar(name, counted) : ''}<div class="also${name ? '' : ' large'}">${also('week', 'This week')}${also('month', 'This month')}</div></div>`;
 }
 
 function home() {
-  const counted = expenses.filter(t => !held.has(t.id));
-  if (wide.matches) return dashboard(counted, shown, `${syncNote()}<section class="card budget-card">${budgetBar(counted)}</section>`, rows, eyeButton());
-  const list = newestFirst(expenses), now = list.filter(t => t.date === today), earlier = list.filter(t => t.date !== today).slice(0, 5);
-  return `<section class="today">${menuButton}
-    <div class="label"><h1>Spent today</h1>${eyeButton()}<p class="small sync" data-sync></p></div><p class="huge${privacy.on ? ' stars' : ''}" data-fit="${peso(monthTotal(counted, today))}" data-roll="today${today}">${money(monthTotal(counted, today))}</p>
-    ${budgetBar(counted)}
-    <div class="also"><a href="#/transactions/week"><span>This week</span><b data-roll="week${today}">${money(sum(within(counted, period('week', today))))}</b></a>
-    <a href="#/transactions/month"><span>This month</span><b data-roll="month${today}">${money(monthTotal(counted, today.slice(0, 7)))}</b></a></div></section>
+  const counted = expenses.filter(t => !held.has(t.id)), all = sections(), current = sectionNow(), at = all.indexOf(current);
+  if (wide.matches) return dashboard(inCategory(counted, current), shown, `${syncNote()}${chips(all, current, 'section', 'Overall', 'Section')}${current ? `<section class="card budget-card">${budgetBar(current, counted)}</section>` : ''}`, rows, eyeButton(), current);
+  const list = newestFirst(inCategory(expenses, current)), now = list.filter(t => t.date === today), earlier = list.filter(t => t.date !== today).slice(0, 5), on = current ? ` on ${esc(current)}` : '';
+  return `<section class="today">${menuButton}${eyeButton()}
+    <div class="pages"><div class="track" data-at="${at}">${all.map(name => sectionPage(name, counted, name === current)).join('')}</div></div>
+    <div class="under"><div class="dots" role="group" aria-label="Section">${all.map(name => `<button data-act="section" data-name="${esc(name)}" aria-label="${esc(name || 'Overall')}" aria-pressed="${name === current}"></button>`).join('')}</div><p class="small sync" data-sync></p></div></section>
     ${syncNote()}
-    <section class="recent"><h2>Today</h2><div class="scroll">${now.length ? rows(now) : '<p class="card muted">Nothing spent yet today.</p>'}
-    ${earlier.length ? `<div class="between"><h2>Earlier</h2><a href="#/transactions">See all</a></div>${rows(earlier, true)}` : ''}</div></section>`;
+    <section class="recent"><h2>${current ? `${esc(current)} today` : 'Today'}</h2><div class="scroll">${now.length ? rows(now) : `<p class="card muted">Nothing spent${on} yet today.</p>`}
+    ${earlier.length ? `<div class="between"><h2>Earlier</h2><a href="#/transactions" data-cat="${esc(current)}">See all</a></div>${rows(earlier, true)}` : ''}</div></section>`;
 }
 
 function step(n) {
@@ -194,15 +243,15 @@ function review() {
     <section class="bill"><div><small>Total amount</small><p class="bill-total${long}">${total}</p><p class="bill-name">${esc(d.name)}</p></div>
     ${d.photo ? `<button class="receipt-thumb" data-act="zoom" aria-label="View the receipt"><span class="shot"><img src="${esc(d.photo)}" alt="Your receipt"></span><small>${icon('search')}View</small></button>` : ''}</section>
     <h2>Details</h2><div class="review">${CHECK.map((s, n) => s.field ? line(s, n) : '').join('')}</div>
-    <p class="counts">${icon('gauge')}${byOther(d) ? `${esc(d.paidBy)} paid. It is logged in your budget once you settle it` : linked() && d.category !== 'Food' ? `${esc(d.category)} has its own column, so your Food budget stays the same` : dayNote(d.date, today)}.</p>
+    <p class="counts">${icon('gauge')}${countNote(d)}.</p>
     <div class="pay-bar"><p class="${long}"><small>Total</small><b>${total}</b></p><button class="main" data-act="save">Save expense</button></div>${FILES}</div>`;
 }
 
 function listing(current) {
-  const groups = groupByDate(search(filter.kind ? within(expenses, period(filter.kind, filter.date)) : expenses, query));
-  if (!groups.length) return `<p class="card muted">${query ? 'Nothing matches your search.' : expenses.length ? `Nothing was spent in this ${filter.kind || 'period'}.` : 'No expenses yet. The ones you add will be listed here.'}</p>`;
+  const groups = groupByDate(search(inCategory(filter.kind ? within(expenses, period(filter.kind, filter.date)) : expenses, filter.category), query));
+  if (!groups.length) return `<p class="card muted">${query ? 'Nothing matches your search.' : expenses.length ? `Nothing was spent${filter.category ? ` on ${esc(filter.category)}` : ''}${filter.kind ? ` in this ${filter.kind}` : ' yet'}.` : 'No expenses yet. The ones you add will be listed here.'}</p>`;
   const total = `<div class="period-total"><p class="hero">${money(sum(groups.flatMap(g => g.items)))}</p><p class="muted">${filter.kind === 'week' ? `${weekSpan(filter.date)}, ` : ''}${groups.reduce((n, g) => n + g.items.length, 0)} expense${groups.length === 1 && groups[0].items.length === 1 ? '' : 's'}</p></div>`;
-  return (filter.kind ? total : '') + groups.map(g => `<section class="day"><h2><span>${esc(showDate(g.date))}</span><span class="num">${money(g.total)}</span></h2>${rows(g.items, false, current)}</section>`).join('');
+  return (filter.kind || filter.category ? total : '') + groups.map(g => `<section class="day"><h2><span>${esc(showDate(g.date))}</span><span class="num">${money(g.total)}</span></h2>${rows(g.items, false, current)}</section>`).join('');
 }
 
 function periodFilter() {
@@ -215,6 +264,7 @@ function periodFilter() {
 
 function transactions(current) {
   const list = `<header class="page-head">${menuButton}<div class="between"><h1>Transactions</h1>${expenses.length ? eyeButton() : ''}</div></header>${syncNote()}${periodFilter()}
+    ${chips(['', ...optionsOf('category')], filter.category, 'tx-category', 'All categories', 'Category')}
     ${expenses.length ? `<label class="search">${icon('search')}<input type="search" id="search" aria-label="Search transactions" placeholder="Search" value="${esc(query)}" autocomplete="off"></label>` : ''}
     <div id="list" class="scroll">${listing(current)}</div>`;
   if (!wide.matches) return list;
@@ -335,7 +385,7 @@ function look() {
 function settings(link) {
   const c = connection(), from = link && readConnectLink(link);
   if (c && !from) return `<header class="page-head">${menuButton}<h1>Settings</h1></header>${syncNote()}
-    <div class="settings">${look()}
+    <div class="settings">${categoryCard()}${mainCard()}${look()}
     <section class="card form"><h2>Google Sheets</h2><p class="muted" data-sync></p>
     <div class="buttons"><button class="soft" data-act="sync">Sync now</button><button class="soft" data-act="copy">Copy link for another device</button></div>
     <p class="muted small">The link contains your passcode, so send it only to yourself. On an iPhone, paste it into the app you opened from the Home Screen.</p>
@@ -345,7 +395,7 @@ function settings(link) {
     <label>Web app link, or the link copied from your other device<input name="url" value="${esc(from?.url)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
     <label>Passcode<input name="passcode" type="password" value="${esc(from?.passcode)}" autocomplete="off"></label>
     <p class="error" role="alert"></p><button class="main">Connect</button>
-    ${from ? '' : '<p><a href="https://github.com/shinobiryy/expense-tracker#connect-your-google-sheet" target="_blank" rel="noopener">How to set up the sheet</a></p>'}</form>${from ? '' : look()}</div>`;
+    ${from ? '' : '<p><a href="https://github.com/shinobiryy/expense-tracker#connect-your-google-sheet" target="_blank" rel="noopener">How to set up the sheet</a></p>'}</form>${from ? '' : categoryCard() + mainCard() + look()}</div>`;
 }
 
 // ---------- Rolling numbers after adding an expense ----------
@@ -359,7 +409,7 @@ function holdThenRoll() {
     holdTimer = null;
     // Somewhere else by now? Then it waits for the next visit to the home screen.
     if ((location.hash.slice(1) || '/') !== '/' || document.hidden) return;
-    if (!privacy.on && !calm.matches) rolling = { at: performance.now(), from: new Map([...view.querySelectorAll('[data-roll]')].map(el => [el.dataset.roll, el.textContent])), bar: view.querySelector('.budget i')?.style.width };
+    if (!privacy.on && !calm.matches) rolling = { at: performance.now(), from: new Map([...view.querySelectorAll('[data-roll]')].map(el => [el.dataset.roll, el.textContent])), bars: new Map([...view.querySelectorAll('[data-bar]')].map(el => [el.dataset.bar, el.style.width])) };
     held.clear();
     render();
   }, 500);
@@ -369,8 +419,7 @@ function holdThenRoll() {
 function playRoll() {
   if (!rolling || privacy.on) return;
   let left = 0;
-  const bar = view.querySelector('.budget i');
-  if (bar && rolling.bar) bar.animate([{ width: rolling.bar }, { width: bar.style.width }], { duration: 1600, easing: 'cubic-bezier(.2, .7, .2, 1)' }).currentTime = performance.now() - rolling.at;
+  for (const bar of view.querySelectorAll('[data-bar]')) { const was = rolling.bars.get(bar.dataset.bar); if (was) bar.animate([{ width: was }, { width: bar.style.width }], { duration: 1600, easing: 'cubic-bezier(.2, .7, .2, 1)' }).currentTime = performance.now() - rolling.at; }
   for (const el of view.querySelectorAll('[data-roll]')) if (rolling.from.has(el.dataset.roll)) left = Math.max(left, roll(el, rolling.from.get(el.dataset.roll), performance.now() - rolling.at));
   if (!left) rolling = null;
 }
@@ -437,11 +486,13 @@ function render() {
     fitAmount();
   } else {
     stopCamera();
+    if (moved) ownBudget = false;
+    if (page === 'budget' && !budgetName(arg)) return replace('#/settings');
     if (page === 'transactions') filter.kind = KINDS.includes(arg) ? arg : '';
     const id = page === 't' ? decodeURIComponent(arg || '') : '';
-    const fresh = paint(page === 'transactions' || (id && wide.matches) ? transactions(id) : id ? detail(id) : page === 'settings' ? settings() : page === 'budget' ? budgetPage() : MANAGE[page] ? manage(MANAGE[page]) : page === 'connect' ? settings(`#${route}`) : home());
+    const fresh = paint(page === 'transactions' || (id && wide.matches) ? transactions(id) : id ? detail(id) : page === 'settings' ? settings() : page === 'budget' ? budgetPage(budgetName(arg)) : MANAGE[page] ? manage(MANAGE[page]) : page === 'connect' ? settings(`#${route}`) : home());
     if (fresh || moved) { renderId++; if (id) { loadPhoto(id, renderId); loadPhoto(id, renderId, '#proof', true); } }
-    const at = { transactions: `#/transactions${filter.kind && `/${filter.kind}`}`, settings: '#/settings', connect: '#/settings', payments: '#/payments', budget: '#/budget' }[page === 't' ? 'transactions' : page] || '#/';
+    const at = { transactions: `#/transactions${filter.kind && `/${filter.kind}`}`, settings: '#/settings', connect: '#/settings', payments: '#/payments', budget: '#/settings' }[page === 't' ? 'transactions' : page] || '#/';
     document.querySelectorAll('#nav a').forEach(a => a.getAttribute('href') === at ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   }
   sheet.hidden = !asking;
@@ -492,7 +543,7 @@ let swipe = null, openRow = null;
 const slide = (li, x) => { li.querySelector('a').style.transform = x ? `translateX(${-x}px)` : ''; li.querySelector('.acts').style.width = `${x}px`; };
 function closeRow() { if (openRow) { slide(openRow, 0); openRow.classList.remove('open'); openRow = null; } }
 document.addEventListener('touchstart', e => {
-  swipe = wide.matches || !sheet.hidden || e.touches.length > 1 || e.target.closest('input') ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY, from: menuOpen, at: e.timeStamp, row: menuOpen ? null : e.target.closest('.rows li') };
+  swipe = wide.matches || !sheet.hidden || e.touches.length > 1 || e.target.closest('input, .chips') ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY, from: menuOpen, at: e.timeStamp, row: menuOpen ? null : e.target.closest('.rows li'), top: !!e.target.closest('.today') };
   if (openRow && !openRow.contains(e.target)) closeRow();
 }, { passive: true });
 document.addEventListener('touchmove', e => {
@@ -501,16 +552,23 @@ document.addEventListener('touchmove', e => {
   if (!swipe.on) {
     if (Math.hypot(dx, dy) < 10) return;
     if (Math.abs(dx) < Math.abs(dy) * 1.2) { swipe = null; return; }
+    // On the colored part a swipe goes through the sections. Right on the first one opens the menu.
+    if (swipe.top && !(dx > 0 && sectionNow() === sections()[0])) { swipe.on = swipe.track = true; }
     // Left on a row shows Edit and Delete. Right on such a row hides them, and anywhere else opens the menu.
     const row = swipe.row && (dx < 0 || swipe.row === openRow) ? swipe.row : null;
-    if (!row && dx > 0 === swipe.from) { swipe = null; return; }
+    if (!swipe.track && !row && dx > 0 === swipe.from) { swipe = null; return; }
     swipe.on = true;
     swipe.row = row;
     if (row) { swipe.start = row === openRow ? ACTS : 0; row.classList.add('sliding'); }
-    else
-    document.body.classList.add('dragging');
+    else if (!swipe.track) document.body.classList.add('dragging');
   }
   swipe.dx = dx;
+  if (swipe.track) {
+    const track = view.querySelector('.track');
+    // Past the last one it gives way only a little.
+    if (track) track.style.transform = `translateX(${swipe.at0 = -sections().indexOf(sectionNow()) * track.offsetWidth + (dx < 0 && sectionNow() === sections().at(-1) ? dx / 4 : dx)}px)`;
+    return;
+  }
   if (swipe.row) return slide(swipe.row, Math.max(0, Math.min(ACTS + 20, swipe.start - dx)));
   const shown = Math.max(0, Math.min(1, (swipe.from ? 1 : 0) + dx / width));
   nav.style.transform = `translateX(${(shown - 1) * 100}%)`;
@@ -523,6 +581,9 @@ for (const type of ['touchend', 'touchcancel']) document.addEventListener(type, 
     slide(li, open ? ACTS : 0);
     li.classList.toggle('open', open);
     openRow = open ? li : null;
+  } else if (swipe?.track) {
+    const all = sections(), at = all.indexOf(sectionNow()), far = Math.abs(swipe.dx) > view.offsetWidth * .25 || Math.abs(swipe.dx) / (e.timeStamp - swipe.at) > .4;
+    showSection(all[type === 'touchend' && far ? at - Math.sign(swipe.dx) : at] ?? all[at], swipe.at0);
   } else if (swipe?.on) {
     document.body.classList.remove('dragging');
     const far = Math.abs(swipe.dx) > $('#nav').offsetWidth * .35 || Math.abs(swipe.dx) / (e.timeStamp - swipe.at) > .4;
@@ -530,6 +591,23 @@ for (const type of ['touchend', 'touchcancel']) document.addEventListener(type, 
   }
   swipe = null;
 });
+
+/** Goes to a section of the home screen. `from`: how far the finger already moved it, in pixels. */
+function showSection(name, from) {
+  const track = view.querySelector('.track'), moved = name !== sectionNow();
+  from ??= track && -sections().indexOf(sectionNow()) * track.offsetWidth;
+  section = name;
+  const lists = view.querySelector('.scroll');
+  if (moved && lists) lists.scrollTop = 0;
+  render();
+  const now = view.querySelector('.track');
+  if (!now) return;
+  const to = -sections().indexOf(name) * now.offsetWidth;
+  now.style.transform = `translateX(${-100 * sections().indexOf(name)}%)`;
+  if (calm.matches) return;
+  now.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }], { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+  if (moved) view.querySelector('.scroll').animate([{ opacity: 0, transform: `translateX(${to < from ? 24 : -24}px)` }, { opacity: 1, transform: 'none' }], { duration: 280, easing: 'ease-out' });
+}
 
 /** The amount grows from the middle, and gets smaller only when it is very long. */
 function fitAmount() {
@@ -557,9 +635,9 @@ async function loadPhoto(id, current, into = '#photo', proof = false) {
 /** Redraws only screens that show stored data, so typing is never interrupted. */
 async function refresh() {
   expenses = (await db.all()).filter(t => t.waiting !== 'delete');
-  const typing = $('#budget-amount');
+  const typing = $('#budget-amount') || $('#new-item');
   if (typing && typing.value !== typing.defaultValue) return showSyncStatus();
-  if (/^#?\/?(transactions(\/\w+)?|t\/.*|payments|budget)?$/.test(location.hash) || (location.hash === '#/settings' && connection())) render();
+  if (/^#?\/?(transactions(\/\w+)?|t\/.*|payments|budget\/.*)?$/.test(location.hash) || (location.hash === '#/settings' && connection())) render();
   else showSyncStatus();
 }
 
@@ -677,9 +755,9 @@ async function readReceipt() {
   d.receipt = { stage: 'reading', at: performance.now() };
   render();
   try {
-    const payments = optionsOf('payment'), { receipt: r } = await call('receipt', { photo, today, categories: CATEGORIES, payments });
+    const payments = optionsOf('payment'), categories = optionsOf('category'), { receipt: r } = await call('receipt', { photo, today, categories, payments });
     if (!r?.is_receipt) throw new Error('No receipt could be read in this picture. Try a sharper one.');
-    const { unsure, ...found } = fromReceipt(r, new Date(), payments);
+    const { unsure, ...found } = fromReceipt(r, new Date(), payments, categories);
     const dated = !unsure.includes('date');
     Object.assign(d, { name: found.name, amount: parseAmount(found.amount), category: found.category, payment: found.payment, paidBy: 'Me', receipt: { stage: 'check', unsure, date: dated ? found.date : '', time: dated ? found.time : '' } });
     if (draft === d && location.hash === '#/receipt') await finishLoading();
@@ -712,6 +790,8 @@ async function save(button) {
     button.disabled = false;
     return toast('Could not save on this device. Check that it has free space.');
   }
+  // The new expense must be in sight.
+  if (sectionNow() && !same(sectionNow(), fields.category)) section = sections().find(c => c && same(c, fields.category)) || '';
   draft = null;
   toast('Expense saved');
   replace('#/');
@@ -839,11 +919,21 @@ const actions = {
     const timer = setTimeout(runSync, HOLD);
     toast(`${name} deleted`, () => { clearTimeout(timer); changeList(field, name, true); render(); runSync(); });
   },
-  'no-budget'() {
-    const { start } = budgetMonth(today), before = budgetToday(lists().budget, expenses, today)?.amount;
-    changeList('budget', start, 0); render(); runSync();
-    toast('Budget removed', () => { changeList('budget', start, before); render(); runSync(); });
+  'no-budget'(b) { setBudget(b.dataset.name, 0, 'Budget removed'); },
+  'auto-budget'(b) { ownBudget = false; if (chosenBudget(lists().budgets, b.dataset.name, today) === 'auto') render(); else setBudget(b.dataset.name, 'auto', 'The budget now comes from Salary Strat'); },
+  'own-budget'() { ownBudget = true; render(); $('#budget-amount').focus(); },
+  'remove-category'(b) {
+    const { name } = b.dataset;
+    changeList('category', name, false);
+    if (same(filter.category, name)) filter.category = '';
+    actions.leave();
+    const timer = setTimeout(runSync, HOLD);
+    toast(`${name} deleted`, () => { clearTimeout(timer); changeList('category', name, true); render(); runSync(); });
   },
+  leave() { visited ? history.back() : go('#/settings'); },
+  section(b) { showSection(b.dataset.name); },
+  'main-section'(b) { localStorage.setItem(MAIN, b.dataset.name); section = null; render(); },
+  'tx-category'(b) { filter.category = b.dataset.name; render(); },
   list() { visited ? history.back() : go('#/transactions'); },
   menu() { setMenu(true); },
   privacy() { privacy.on = !privacy.on; localStorage.setItem('expense-private', privacy.on ? '1' : '0'); rolling = null; render(); },
@@ -883,8 +973,11 @@ const actions = {
 document.addEventListener('click', e => {
   // A tap on a row that shows its buttons only puts it back.
   if (openRow && !e.target.closest('.acts')) { if (openRow.contains(e.target)) e.preventDefault(); closeRow(); }
+  // From a section to the list with only its expenses.
+  const link = e.target.closest('a[data-cat]');
+  if (link) { filter.category = link.dataset.cat; filter.date = today; }
   // Links in the menu always start from today, and close it even when that page is already open.
-  if (e.target.closest('#nav a')) { filter.date = today; if (e.target.closest('#nav a').getAttribute('href') === (location.hash || '#/')) { setMenu(false); render(); } }
+  if (e.target.closest('#nav a')) { filter.date = today; filter.category = ''; if (e.target.closest('#nav a').getAttribute('href') === (location.hash || '#/')) { setMenu(false); render(); } }
   if (e.target.id === 'tx-date') try { e.target.showPicker(); } catch { /* The phone opens its own picker. */ }
   const b = e.target.closest('[data-act], [data-pick]');
   if (!b) return;
@@ -932,10 +1025,8 @@ document.addEventListener('submit', async e => {
   if (form.dataset.form === 'budget') {
     const amount = parseAmount(form.v.value);
     if (!amount) { error.textContent = 'Enter an amount, like 20,000.'; return form.v.focus(); }
-    changeList('budget', budgetMonth(today).start, amount);
-    form.v.blur(); painted = ''; render();
-    toast('Budget saved');
-    return runSync();
+    form.v.blur(); painted = ''; ownBudget = false;
+    return setBudget(form.dataset.name, amount, 'Budget saved');
   }
   if (form.dataset.form === 'list') {
     const { field } = form.parentNode.dataset, name = form.v.value.trim(), problem = form.parentNode.querySelector('.error');

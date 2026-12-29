@@ -65,30 +65,49 @@ test('budget months run from the 14th to the 13th', () => {
   assert.deepEqual(l.budgetMonth('2027-03-13'), { start: '2027-02-14', end: '2027-03-14' });
   assert.equal(l.budgetSpan('2026-12-29'), 'Dec 14, 2026 – Jan 13, 2027');
 });
-test('the budget is shared over the days left, and leftovers move to them', () => {
-  const b = { '2026-12-14': 3100 }, e = (date, amount) => ({ date, amount }), at = (list, date) => { const { daily, left, days } = l.budgetToday(b, list, date); return [daily, left, days]; };
+const own = (amount, name = 'food', month = '2026-12-14') => ({ budgets: { [name]: { [month]: amount } } });
+test('the Food budget is shared over the days left, and leftovers move to them', () => {
+  const e = (date, amount) => ({ date, amount, category: 'Food' }), at = (list, date) => { const { daily, left, days } = l.budgetOf('Food', own(3100), list, date); return [daily, left, days]; };
   assert.deepEqual(at([], '2026-12-14'), [100, 100, 31]);
   assert.deepEqual(at([e('2026-12-14', 40)], '2026-12-14'), [100, 60, 31]); // Today's own spending does not change today's budget.
   assert.deepEqual(at([e('2026-12-14', 40)], '2026-12-15'), [102, 102, 30]); // 60 left over: 2 more for each of 30 days.
   assert.deepEqual(at([e('2026-12-14', 400)], '2026-12-15'), [90, 90, 30]); // 300 too much: 10 less each day.
   assert.deepEqual(at([e('2026-12-13', 999), e('2026-12-20', 3000)], '2027-01-13'), [100, 100, 1]);
   assert.deepEqual(at([e('2026-12-20', 4000), e('2026-12-21', 50)], '2026-12-21'), [0, -50, 24]);
-  assert.equal(l.budgetToday(b, [], '2027-02-20').amount, 3100); // Continues.
-  assert.equal(l.budgetToday(b, [], '2026-12-13'), null);
-  assert.equal(l.budgetToday({ ...b, '2027-01-14': 0 }, [], '2027-02-20'), null);
+  assert.equal(l.budgetOf('Food', own(3100), [], '2027-02-20').amount, 3100); // Continues.
+  assert.equal(l.budgetOf('Food', own(3100), [], '2026-12-13'), null);
+  assert.equal(l.budgetOf('Food', { budgets: { food: { '2026-12-14': 3100, '2027-01-14': 0 } } }, [], '2027-02-20'), null);
+});
+test('an own budget counts only its category, for the whole month', () => {
+  const d = '2026-12-29', e = (amount, category, more) => ({ amount, category, date: d, ...more });
+  const b = l.budgetOf('Pets', own(1000, 'pets'), [e(300, 'pets'), e(50, 'Food'), e(100, 'Pets', { paidBy: 'Nicole' })], d);
+  assert.deepEqual([b.byDay, b.spent, b.monthLeft, b.monthUsed], [false, 300, 700, .3]);
+  assert.equal(l.budgetOf('Pets', own(1000, 'pets'), [e(1300, 'Pets')], d).monthLeft, -300);
+  assert.equal(l.budgetOf('Pets', {}, [], d), null);
 });
 test('budgets travel with the lists', () => {
-  const one = l.applyOps({}, [{ field: 'budget', name: '2026-12-14', add: 500 }]);
-  assert.deepEqual(l.applyOps(one, [{ field: 'category', name: 'Pets', add: true }]).budget, { '2026-12-14': 500 });
+  const op = (name, add) => ({ field: 'budgets', name, add, month: '2026-12-14' }), one = l.applyOps({}, [op('Pets', 500), op('Gas', 'auto')]);
+  const two = l.applyOps(one, [{ field: 'category', name: 'Pets', add: true }, { field: 'budget', name: '2026-12-14', add: 5 }, op('Gas', 900)]);
+  assert.deepEqual(two.budgets, { pets: { '2026-12-14': 500 }, gas: { '2026-12-14': 900 } }); assert.equal(one.budgets.gas['2026-12-14'], 'auto');
 });
-test('the budget of the Salary Strat tab', () => {
-  const s = { from: '2026-12-14', end: '2027-01-14', budget: 10000, other: 1000 }, e = (amount, date, more) => ({ amount, date, ...more });
-  const b = l.salaryToday(s, [e(200, '2026-12-20', { logged: 'P1024' }), e(100, '2026-12-29', { waiting: true }), e(999, '2026-12-29', { logged: 'changed by hand' })], '2026-12-29');
-  assert.deepEqual([b.days, b.daily, b.left, b.spent, b.monthLeft], [16, 550, 450, 1300, 8700]);
-  const next = l.salaryToday(s, [e(50, '2027-01-14', { waiting: true })], '2027-01-14'); assert.deepEqual([next.days, next.spent], [31, 50]);
+test('categories can be added, and the standard ones stay', () => {
+  assert.deepEqual(l.categoriesOf({ added: ['Pets', 'food'], removed: ['gas'] }), ['Food', 'Bills', 'Gas', 'Pets']);
+  assert.equal(l.inCategory([{ category: 'pets' }, { category: 'Food' }, {}], 'Pets').length, 1); assert.equal(l.inCategory([{}, {}], '').length, 2);
 });
-test('Bills, Gas and unsettled expenses do not use the Food budget', () => {
-  const s = { from: '2026-12-14', end: '2027-01-14', budget: 1600, other: 0 }, d = '2026-12-29', e = (amount, more) => ({ amount, date: d, waiting: true, ...more });
-  assert.equal(l.salaryToday(s, [e(10, { category: 'Food' }), e(500, { category: 'Bills' }), e(500, { category: 'gas' }), e(500, { paidBy: 'Nicole' })], d).left, 90);
-  assert.equal(l.salaryToday(s, [e(30, { date: '2026-12-20', paidBy: 'Nicole', settledDate: d })], d).left, 70);
+const salary = { from: '2026-12-14', end: '2027-01-14', budget: 10000, other: 1000, columns: { P: { budget: 10000, other: 1000, cell: 'P129' }, J: { budget: 9000, other: 6000, cell: 'J129' }, N: { budget: 4000, other: 3000, cell: 'N129' } } };
+test('automatic budgets come from the Salary Strat tab', () => {
+  const d = '2026-12-29', e = (amount, date, more) => ({ amount, date, category: 'Food', ...more });
+  const list = [e(200, '2026-12-20', { logged: 'P1024' }), e(100, d, { waiting: true }), e(999, d, { logged: 'changed by hand' }), e(500, d, { category: 'Bills', logged: 'J101' }), e(70, d, { category: 'gas', waiting: true }), e(5, d, { paidBy: 'Nicole', waiting: true })];
+  const b = l.budgetOf('Food', { salary }, list, d);
+  assert.deepEqual([b.days, b.daily, b.left, b.spent, b.monthLeft, b.byDay, b.auto], [16, 550, 450, 1300, 8700, true, true]);
+  const j = l.budgetOf('Bills', { salary }, list, d); assert.deepEqual([j.monthLeft, j.spent, j.byDay, j.cell], [2500, 6500, false, 'J129']);
+  assert.equal(l.budgetOf('Gas', { salary }, list, d).monthLeft, 930);
+  assert.equal(l.budgetOf('Food', { salary }, [e(30, '2026-12-20', { paidBy: 'Nicole', settledDate: d, waiting: true })], d).today, 30);
+  const next = l.budgetOf('Food', { salary }, [e(50, '2027-01-14', { waiting: true })], '2027-01-14'); assert.deepEqual([next.days, next.spent], [31, 50]);
+});
+test('an own amount replaces the automatic one, and an older script sends only Food', () => {
+  const d = '2026-12-29', { columns, ...older } = salary;
+  assert.equal(l.budgetOf('Bills', { salary, ...own(2000, 'bills') }, [], d).amount, 2000); assert.equal(l.budgetOf('Bills', { salary, ...own('auto', 'bills') }, [], d).amount, 9000);
+  assert.equal(l.budgetOf('Food', { salary: older }, [], d).amount, 10000); assert.deepEqual(l.budgetOf('Bills', { salary: older }, [], d), { stale: true });
+  assert.equal(l.budgetOf('Pets', { salary }, [], d), null); assert.equal(l.budgetOf('Bills', { salary: null }, [], d), null);
 });

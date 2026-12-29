@@ -86,17 +86,17 @@ const lower = s => s.trim().toLowerCase();
 export function applyOps(lists, ops) {
   const out = {};
   for (const f of ['category', 'payment']) out[f] = { added: [...lists?.[f]?.added || []], removed: [...lists?.[f]?.removed || []] };
-  let budget = { ...lists?.budget };
-  for (const { field, name, add } of ops) {
-    if (field === 'budget') { budget[name] = add; continue; }
+  const budgets = structuredClone(lists?.budgets || {});
+  for (const { field, name, add, month } of ops) {
     const l = out[field], key = lower(name);
+    // The budget of one category, from this month on: an amount, 0 for none, or 'auto'. Three years back is plenty.
+    if (field === 'budgets') { budgets[key] = Object.fromEntries(Object.entries({ ...budgets[key], [month]: add }).sort().slice(-36)); continue; }
+    if (!l) continue; // From an earlier version.
     l.added = l.added.filter(n => lower(n) !== key);
     l.removed = l.removed.filter(n => n !== key);
     if (add) l.added.push(name.trim()); else l.removed.push(key);
   }
-  // Budgets by the first day of their month. Three years back is plenty.
-  budget = Object.entries(budget).sort().slice(-36);
-  if (budget.length) out.budget = Object.fromEntries(budget);
+  if (Object.keys(budgets).length) out.budgets = budgets;
   return out;
 }
 
@@ -112,8 +112,14 @@ export function choices(standard, list, field, { added = [], removed = [] } = {}
   return out;
 }
 
+/** The standard categories always stay, because each has its own column in the Salary Strat tab. */
+export const categoriesOf = ({ added = [] } = {}) => choices(CATEGORIES, [], 'category', { added });
+export const isStandard = name => CATEGORIES.some(c => lower(c) === lower(name));
+/** The expenses of one category. An empty name means everything. */
+export const inCategory = (list, name) => name ? list.filter(t => lower(t.category || '') === lower(name)) : list;
+
 /** What the app fills in from a receipt. `unsure` names what the receipt did not show, so that the person looks there first. */
-export function fromReceipt(r, now, payments) {
+export function fromReceipt(r, now, payments, categories = CATEGORIES) {
   const tidy = s => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 120), listed = (list, s) => list.find(o => lower(o) === lower(tidy(s))) || '';
   const today = dateOf(now), store = tidy(r.store), item = tidy(r.item), total = Number(r.total);
   // One item: its description. More than one: the store.
@@ -121,7 +127,7 @@ export function fromReceipt(r, now, payments) {
   const amount = total > 0 && total < 1e10 ? typeAmount(total.toFixed(2).replace(/\.00$/, '')).text : '';
   const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(r.date), real = m && m[1] >= '2000' && dateOf(new Date(+m[1], m[2] - 1, +m[3])) === r.date && r.date <= today;
   const date = real ? r.date : today, time = /^([01]\d|2[0-3]):[0-5]\d$/.test(r.time) ? r.time : date === today ? timeOf(now) : '';
-  const category = listed(CATEGORIES, r.category), payment = listed(payments, r.payment);
+  const category = listed(categories, r.category), payment = listed(payments, r.payment);
   const unsure = [!name && 'name', !amount && 'amount', !real && 'date', !category && 'category', !payment && 'payment'].filter(Boolean);
   return { name, amount, date, time, category, payment, unsure };
 }
@@ -252,28 +258,50 @@ export function budgetSpan(date) {
   return `${fmt(d, { ...o, ...(d.getFullYear() !== last.getFullYear() && { year: 'numeric' }) })} – ${fmt(last, { ...o, year: 'numeric' })}`;
 }
 
-/** What may be spent today: what is left of the month, shared equally over the days left, today included.
-    So anything not spent yesterday is spread over the remaining days, and overspending is too.
-    A budget continues in later months until it is changed. Null when there is none. */
-export function budgetToday(budgets, list, date) {
-  const { start, end } = budgetMonth(date), key = Object.keys(budgets || {}).filter(k => k <= start).sort().at(-1), amount = budgets?.[key];
-  return amount ? share(amount, within(list, { start, end }), date, end) : null;
-}
+const cents = n => Math.round(n * 100);
 
-/** `other`: spent this month without the app. */
+/** What is left of a budget: for the whole month, and for today when it is shared equally over the days left, today included.
+    So anything not spent yesterday is spread over the remaining days, and overspending is too. `other`: spent this month without the app. */
 function share(amount, items, date, end, other = 0) {
-  const cents = n => Math.round(n * 100), month = cents(sum(items)) + cents(other), today = cents(sum(items.filter(t => t.date === date)));
+  const month = cents(sum(items)) + cents(other), today = cents(sum(items.filter(t => t.date === date)));
   const days = Math.round((toDate(end) - toDate(date)) / 864e5), open = cents(amount) - (month - today), daily = Math.max(0, Math.floor(open / days));
-  return { amount, days, daily: daily / 100, today: today / 100, left: (daily - today) / 100, spent: month / 100, monthLeft: (open - today) / 100, used: daily ? Math.min(1, today / daily) : 1 };
+  return { amount, days, daily: daily / 100, today: today / 100, left: (daily - today) / 100, spent: month / 100, monthLeft: (open - today) / 100, used: daily ? Math.min(1, today / daily) : 1, monthUsed: Math.max(0, Math.min(1, month / cents(amount))) };
 }
 
-/** The same, with the budget of the Salary Strat tab. Entries typed there by hand are in `other`; the app adds what it logged or still has to send. */
-export function salaryToday({ from, end, budget, other }, list, date) {
-  // The budget is for what goes to column P: not Bills or Gas, and what someone else paid only from the day it is settled.
-  list = list.filter(t => !isOwed(t) && !['bills', 'gas'].includes(lower(t.category || ''))).map(t => byOther(t) ? { ...t, date: t.settledDate } : t);
+/** What someone else paid uses a budget only once it is settled, on that day. */
+const settledOnly = list => list.filter(t => !isOwed(t)).map(t => byOther(t) ? { ...t, date: t.settledDate } : t);
+
+/** Which column of the Salary Strat tab a category goes to. The script in the sheet does the same. */
+export const columnOf = category => ({ bills: 'J', gas: 'N' }[lower(category || '')] || 'P');
+
+/** What the person chose for a category: an amount, 0 for none, or 'auto'. It continues in later months until it is changed. */
+export function chosenBudget(budgets, name, date) {
+  const own = budgets?.[lower(name)] || {}, { start } = budgetMonth(date), key = Object.keys(own).filter(k => k <= start).sort().at(-1);
+  return key ? own[key] : 'auto';
+}
+
+/** The budget of one category, or null when there is none. Automatic ones come from the Salary Strat tab.
+    `byDay`: shared over the days, as only Food is. `stale`: the script in the sheet does not send this one yet. */
+export function budgetOf(name, { budgets, salary }, list, date) {
+  const chosen = chosenBudget(budgets, name, date), daily = lower(name) === 'food';
+  if (chosen !== 'auto') {
+    const { start, end } = budgetMonth(date);
+    return chosen > 0 ? { ...share(chosen, within(settledOnly(inCategory(list, name)), { start, end }), date, end), byDay: daily, end } : null;
+  }
+  if (!isStandard(name) || salary?.budget === undefined) return null;
+  const col = columnOf(name), found = salary.columns?.[col] || (col === 'P' ? salary : null);
+  if (!found) return { stale: true };
+  const now = columnToday({ from: salary.from, end: salary.end, ...found }, col, list, date);
+  return now && { ...now, byDay: daily, auto: true, cell: found.cell };
+}
+
+/** One column of the Salary Strat tab. Entries typed there by hand are in `other`; the app adds what it logged or still has to send. */
+function columnToday({ from, end, budget, other }, col, list, date) {
+  list = settledOnly(list).filter(t => columnOf(t.category) === col);
   // On the 14th, before the sheet was reached, the new month starts with the same budget.
   if (date >= end) { ({ start: from, end } = budgetMonth(date)); other = 0; }
-  return budget > 0 ? share(budget, within(list, { start: from, end }).filter(t => t.waiting === true || /^(P\d|waiting)/.test(t.logged || '')), date, end, other) : null;
+  const counted = t => t.waiting === true || (t.logged || '').startsWith('waiting') || (t.logged?.[0] === col && /^\d/.test(t.logged.slice(1)));
+  return budget > 0 ? { ...share(budget, within(list, { start: from, end }).filter(counted), date, end, other), end } : null;
 }
 
 export const search = (list, q) => {

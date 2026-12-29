@@ -32,7 +32,7 @@ function ranked(title, items, field) {
     <p class="muted small"><span>${g.count} ${g.count === 1 ? 'expense' : 'expenses'}</span><span class="num">${g.share < .01 ? 'Under 1' : Math.round(g.share * 100)}%</span></p></div></li>`).join('')}</ul></section>`;
 }
 
-export function dashboard(all, { kind, date, table }, note, rows, eye) {
+export function dashboard(all, { kind, date, table }, note, rows, eye, name = '') {
   const range = period(kind, date), list = within(all, range), total = sum(list), today = dateOf(new Date());
   const now = today >= range.start && today < range.end, later = all.some(t => t.date >= range.end);
   const columns = buckets(kind, date, all), largest = list.reduce((a, t) => !a || t.amount > a.amount ? t : a, null);
@@ -42,7 +42,7 @@ export function dashboard(all, { kind, date, table }, note, rows, eye) {
     ${now ? '' : `<button class="soft" data-act="today">${kind === 'day' ? 'Today' : `This ${kind}`}</button>`}
     <label class="jump">Go to date<input type="date" id="jump" value="${now ? today : range.start}"></label></div>`;
   const head = `<header class="page-head"><h1>Overview</h1></header>${note}${filters}`;
-  const title = !now ? 'Total spent' : kind === 'day' ? 'Spent today' : `Spent this ${kind}`;
+  const spent = !now ? 'Total spent' : kind === 'day' ? 'Spent today' : `Spent this ${kind}`, title = name ? `${esc(name)} ${spent.toLowerCase()}` : spent;
   const lead = `<div><div class="label"><h2 class="muted">${title}</h2>${eye}</div><p class="hero" data-roll="${kind}${date}">${peso(total)}</p><p class="muted">${comparison(kind, date, all, total)}</p></div>`;
   if (!list.length) return `${head}<section class="card"><div class="summary">${lead}</div></section>`;
   return `${head}
@@ -54,20 +54,23 @@ export function dashboard(all, { kind, date, table }, note, rows, eye) {
       <button class="plain" id="table" data-act="table" aria-expanded="${table}">${table ? 'Hide table' : 'Show as table'}</button>
       ${table ? `<table><thead><tr><th>${{ day: 'Time', week: 'Day', month: 'Day', year: 'Month' }[kind]}</th><th>Expenses</th><th>Spent</th></tr></thead><tbody>${columns.filter(c => c.count).map(c => `<tr><td>${esc(c.name)}</td><td>${c.count}</td><td>${peso(c.total)}</td></tr>`).join('')}</tbody></table>` : ''}
     </section>
-    <div class="pair">${ranked('By category', breakdown(list, 'category'), 'category')}${ranked('By mode of payment', breakdown(list, 'payment'), 'payment')}</div>
-    <section class="recent"><div class="between"><h2>${list.length > 6 ? 'Latest in this period' : 'In this period'}</h2><a href="#/transactions">All transactions</a></div>${rows(list.slice().sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`)).slice(0, 6), true)}</section>`;
+    <div class="pair">${name ? '' : ranked('By category', breakdown(list, 'category'), 'category')}${ranked('By mode of payment', breakdown(list, 'payment'), 'payment')}</div>
+    <section class="recent"><div class="between"><h2>${list.length > 6 ? 'Latest in this period' : 'In this period'}</h2><a href="#/transactions" data-cat="${esc(name)}">All transactions</a></div>${rows(list.slice().sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`)).slice(0, 6), true)}</section>`;
 }
 
 /** Sizes are set from script, because the page's security policy refuses inline styles. */
 export function place(root) {
   for (const [key, prop] of [['height', 'height'], ['width', 'width'], ['bottom', 'bottom']])
     root.querySelectorAll(`[data-${key}]`).forEach(el => { el.style[prop] = `${el.dataset[key]}%`; });
+  root.querySelectorAll('[data-at]').forEach(el => { el.style.transform = `translateX(${-100 * el.dataset.at}%)`; });
+  // The chosen one is in sight when there are more than fit.
+  root.querySelectorAll('.chips [aria-pressed=true]').forEach(el => { el.parentNode.scrollLeft = el.offsetLeft - (el.parentNode.offsetWidth - el.offsetWidth) / 2; });
   // The amount fills the width of the screen, measured in the font this device really uses.
   root.querySelectorAll('[data-fit]').forEach(el => {
     const pen = document.createElement('canvas').getContext('2d'), { fontWeight, fontFamily } = getComputedStyle(el);
     pen.font = `${fontWeight} 100px ${fontFamily}`;
     const ems = pen.measureText(el.dataset.fit).width / 100 - .04 * el.dataset.fit.length; // Letters are set .04em closer together.
-    el.style.fontSize = `min(124px, calc((100vw - 48px) / ${ems.toFixed(3)}))`;
+    el.style.fontSize = `min(100px, calc((100vw - 48px) / ${ems.toFixed(3)}))`;
   });
 }
 

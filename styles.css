@@ -64,8 +64,17 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .today .small, .today h1, .also a > span { color: var(--soft); }
 .today h1 { font-size: 17px; font-weight: 500; letter-spacing: 0; }
 .label { display: flex; align-items: center; gap: 2px; }
-.today .label { margin-top: clamp(4px, 3dvh, 28px); }
-.label .sync { margin: 0 0 0 auto; }
+/* The sections lie side by side, from one edge of the screen to the other. */
+.today .eye { position: absolute; z-index: 1; right: 10px; top: calc(16px + env(safe-area-inset-top) + clamp(4px, 3dvh, 28px) - 10px); margin: 0; }
+.pages { flex: 1; display: flex; flex-direction: column; margin: clamp(4px, 3dvh, 28px) -22px 0; overflow: hidden; overflow: clip; overflow: clip visible; }
+.track { flex: 1; display: flex; }
+.page { flex: 0 0 100%; min-width: 0; display: flex; flex-direction: column; padding: 0 22px; }
+.page h1 { margin-right: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.under { display: flex; align-items: center; justify-content: space-between; min-height: 24px; margin-top: 10px; }
+.dots { display: flex; margin-left: -3px; }
+.dots button { width: 24px; height: 24px; display: grid; place-items: center; }
+.dots button::before { content: ""; width: 7px; height: 7px; border-radius: 4px; background: rgb(255 255 255 / .38); transition: width .25s; }
+.dots [aria-pressed=true]::before { width: 18px; background: #fff; }
 .eye { width: 44px; height: 44px; margin: -6px 0; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
 .eye .icon { width: 22px; height: 22px; }
 .today .eye { color: var(--soft); }
@@ -83,6 +92,12 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .also a + a { padding-left: 20px; border-left: 1px solid rgb(255 255 255 / .16); }
 .also a > span { display: block; font-size: 14px; }
 .also b { overflow-wrap: anywhere; }
+/* Everything together has no budget bar, so its week and month get that room. */
+.also.large { flex: 1; margin-top: 10px; grid-template-columns: 1fr; align-content: space-evenly; }
+.also.large a { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 6px 0; border: 0; }
+.also.large a + a { padding-left: 0; border-top: 1px solid rgb(255 255 255 / .16); }
+.also.large a > span { flex: none; font-size: 16px; }
+.also.large b { font-size: clamp(26px, 8.4vw, 36px); line-height: 1.2; font-weight: 650; letter-spacing: -.03em; text-align: right; }
 .today :focus-visible { outline-color: #fff; }
 
 .recent { margin-top: 28px; }
@@ -139,6 +154,19 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .when input:not([type=file]) { position: absolute; inset: 0; min-height: 0; opacity: 0; cursor: pointer; }
 .when:focus-within { outline: 2px solid var(--accent); }
 .period-total { margin: 4px 4px 24px; }
+
+/* One category, or all of them */
+.chips { display: flex; gap: 8px; margin-bottom: 16px; overflow-x: auto; overscroll-behavior-x: contain; touch-action: pan-x; }
+.chips button { flex: none; min-height: 40px; padding: 0 16px; border-radius: 20px; background: var(--fill); font-size: 15px; font-weight: 500; }
+.chips [aria-pressed=true] { background: var(--btn); color: #fff; font-weight: 600; }
+.chips.wrap { flex-wrap: wrap; margin: 14px 0 0; }
+.links { margin: 8px 0 14px; }
+.items.links li { padding: 0; }
+.links a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 64px; color: inherit; }
+.links a > .icon { color: var(--muted); }
+.budget-page .segments { margin-bottom: 16px; }
+.budget-page .segments button { min-height: 44px; }
+.delete-category { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; }
 
 /* Settings: light or dark, and the color */
 .settings > * + * { margin-top: 20px; }

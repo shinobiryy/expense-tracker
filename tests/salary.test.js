@@ -12,7 +12,7 @@ test('logs below the last entry, negative, and reports the budget', () => {
   assert.equal(add(o, 'a', '7-11', 99.5).logged, 'P102');
   assert.deepEqual([o.s.get('P102'), o.s.get('Q102'), o.s.get('P129')], [-99.5, '7-11', 8900.5]);
   const { salary, rows } = o.send('list');
-  assert.deepEqual(salary, { from: '2026-12-14', end: '2027-01-14', budget: 10000, other: 1000, cell: 'P97' });
+  assert.deepEqual(salary, { from: '2026-12-14', end: '2027-01-14', budget: 10000, other: 1000, cell: 'P97', columns: { J: { budget: 1500, other: 620, cell: 'J129' }, N: { budget: 4000, other: 900, cell: 'N129' }, P: { budget: 10000, other: 1000, cell: 'P129' } } });
   assert.equal(rows[0].logged, 'P102');
   add(o, 'a', '7-11', 99.5); assert.equal(o.s.get('P103'), ''); // The same one again.
 });
@@ -55,7 +55,7 @@ test('the 14th starts a new month, once', () => {
   checkNewMonth(o.s); assert.equal(o.s.get('E287'), '');
   assert.equal(add(o, 'b', 'New', 7, '2027-01-14').logged, 'P195');
   assert.equal(add(o, 'c', 'Old', 8, '2027-01-13').logged, 'P103'); // Synced late: still in its own month.
-  assert.deepEqual(o.send('list').salary, { from: '2027-01-14', end: '2027-02-14', budget: 10000, other: 0, cell: 'P193' });
+  const { columns, ...now } = o.send('list').salary; assert.deepEqual(now, { from: '2027-01-14', end: '2027-02-14', budget: 10000, other: 0, cell: 'P193' }); assert.deepEqual(columns.J, { budget: 1500, other: 0, cell: 'J225' });
   o.send('update', { expense: x('b', 'New', 7, '2027-01-12') }); assert.deepEqual([o.s.get('P195'), o.s.get('P104')], ['', -7]);
   o.s.today = '2027-02-14'; o.g.run('everyNight'); assert.equal(o.s.get('E287'), 'Salary Strat (February Payroll)'); assert.equal(o.s.raw('D324').f, '=DATE(2027,3,14)');
 });
@@ -84,7 +84,7 @@ test('Bills go to J and Gas to N, and a new category moves the entry', () => {
   const o = open(), y = (id, name, amount, category) => ({ expense: { ...x(id, name, amount), category } });
   assert.equal(o.send('add', y('a', 'Meralco', 2200, 'Bills')).logged, 'J101'); assert.deepEqual([o.s.get('J101'), o.s.get('K101')], [-2200, 'Meralco']);
   assert.equal(o.send('add', y('b', 'Unioil', 300, 'Gas')).logged, 'N101'); assert.deepEqual([o.s.get('N101'), o.s.get('O101')], [-300, 'Unioil']);
-  assert.equal(o.send('list').salary.other, 1000); assert.equal(o.s.get('P129'), 9000);
+  { const { other, columns: c } = o.send('list').salary; assert.equal(other, 1000); assert.deepEqual([c.J.other, c.N.other], [620, 900]); } assert.deepEqual(['P129', 'J129', 'N129'].map(o.s.get), [9000, -1320, 2800]);
   assert.equal(o.send('update', y('b', 'Unioil', 300, 'Food')).logged, 'P102'); assert.deepEqual([o.s.get('N101'), o.s.get('P102')], ['', -300]);
   const refs = []; for (let i = 0; i < 28; i++) refs.push(o.send('add', y('g' + i, 'G' + i, 1, 'Gas')).logged);
   assert.equal(new Set(refs).size, 28); assert.ok(refs.includes('N127') && refs.includes('N99')); assert.ok(refs.every(r => Number(r.slice(1)) <= 127));
