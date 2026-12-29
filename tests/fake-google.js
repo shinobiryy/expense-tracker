@@ -2,7 +2,7 @@
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 
-export function fakeGoogle(passcode = 'test-pass-1', source = new URL('../google/Code.gs', import.meta.url), salary = null) {
+export function fakeGoogle(passcode = 'test-pass-1', source = new URL('../google/Code.gs', import.meta.url), salary = null, key = '') {
   const files = new Map(), state = { rows: [], files, log: [], props: {}, trashed: [], name: 'Sheet1' };
   const clean = v => typeof v === 'string' && v.startsWith("'") ? v.slice(1) : v;
   const range = (r, c, n, w) => ({
@@ -28,9 +28,10 @@ export function fakeGoogle(passcode = 'test-pass-1', source = new URL('../google
       formatDate: d => !(Math.abs(d - Date.now()) < 6e4) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : salary.today },
     ScriptApp: { getProjectTriggers: () => salary.triggers.map(n => ({ getHandlerFunction: () => n })), deleteTrigger() { salary.triggers.pop(); }, newTrigger: n => { const t = { timeBased: () => t, everyDays: () => t, atHour: () => t, inTimezone: () => t, create: () => salary.triggers.push(n) }; return t; } },
     console: { log: m => state.log.push(m), warn: m => state.log.push(m) }, Date,
+    UrlFetchApp: { fetch: (url, options) => { const [code, body] = state.gemini(JSON.parse(options.payload), options, url); return { getResponseCode: () => code, getContentText: () => typeof body === 'string' ? body : JSON.stringify(body) }; } },
     ContentService: { MimeType: {}, createTextOutput: t => ({ setMimeType: () => t }) },
   };
   vm.createContext(ctx);
-  vm.runInContext(readFileSync(source, 'utf8').replace("= 'CHANGE-ME';", `= ${JSON.stringify(passcode)};`).replace("SALARY_SHEET = ''", `SALARY_SHEET = '${salary ? 'x' : ''}'`), ctx);
+  vm.runInContext(readFileSync(source, 'utf8').replace("= 'CHANGE-ME';", `= ${JSON.stringify(passcode)};`).replace("GEMINI_KEY = ''", `GEMINI_KEY = '${key}'`).replace("SALARY_SHEET = ''", `SALARY_SHEET = '${salary ? 'x' : ''}'`), ctx);
   return { state, run: name => ctx[name](), post: body => ctx.doPost({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }) };
 }

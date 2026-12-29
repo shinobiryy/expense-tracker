@@ -142,8 +142,8 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
 .period-total { margin: 4px 4px 24px; }
 
 /* Phone: one button for the thumb, and a menu that slides in from the left */
-#add { position: fixed; z-index: 5; inset: auto 0 0; display: flex; justify-content: center; padding: 28px 18px calc(20px + env(safe-area-inset-bottom)); pointer-events: none; }
-#add .main { width: auto; min-width: 196px; min-height: 58px; padding: 0 28px 0 22px; border-radius: 29px; box-shadow: inset 0 1px 0 rgb(255 255 255 / .18), var(--glow); pointer-events: auto; }
+#add { position: fixed; z-index: 5; inset: auto 0 0; display: flex; justify-content: center; gap: 10px; padding: 28px 18px calc(20px + env(safe-area-inset-bottom)); pointer-events: none; }
+#add .main { flex: 1 1 0; width: auto; min-width: 0; max-width: 210px; min-height: 58px; padding: 0 10px 0 6px; white-space: nowrap; border-radius: 29px; box-shadow: inset 0 1px 0 rgb(255 255 255 / .18), var(--glow); pointer-events: auto; }
 #add .icon { width: 22px; height: 22px; }
 .asking #add, .no-add #add { display: none; }
 #view { touch-action: pan-y; }
@@ -231,6 +231,13 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
 .picture img { max-height: 260px; object-fit: contain; margin-bottom: 12px; }
 .panel .top h1 { font-size: 19px; }
 .ghost { visibility: hidden; }
+.receipt { display: grid; gap: 14px; }
+.receipt .preview { max-height: 46dvh; }
+.receipt-tip { margin: 0 4px; }
+.reading { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.reading i { display: block; width: 35%; height: 100%; border-radius: 2px; background: var(--green); animation: reading 1.4s ease-in-out infinite alternate; }
+@keyframes reading { from { transform: translateX(0); } to { transform: translateX(186%); } }
+.unsure { padding: 12px 16px; border-radius: 14px; background: var(--tint); font-size: 15px; }
 
 .add-item { display: flex; gap: 10px; }
 .add-item input { flex: 1; min-width: 0; }
@@ -315,6 +322,7 @@ input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
   #nav, .menu #nav { width: 248px; padding: 26px 16px 20px; border-right: 1px solid var(--line); transform: none; visibility: visible; box-shadow: none; transition: none; }
   .brand { padding-bottom: 0; }
   #nav .main { display: flex; flex: none; min-height: 46px; margin: 22px 0 16px; }
+  #nav .main + .main { margin-top: -8px; }
   #nav a { flex: none; min-height: 42px; font-size: 16px; }
   #nav a:hover { background: var(--fill); }
   #nav a[aria-current]:hover { background: var(--tint); }

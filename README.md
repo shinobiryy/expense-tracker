@@ -4,6 +4,8 @@ Open it on a phone or PC: https://shinobiryy.github.io/expense-tracker/
 
 Tap **Add expense** and answer one question at a time: what it was, how much, category, how you paid, and an optional picture. The date and time are added for you. Expenses are saved on the device first, then sent to your own Google Sheet, so it also works offline.
 
+Tap **Add receipt** to take or choose a picture of a receipt instead. The app fills in the name (the item when there is only one, otherwise the store), the total and the date, and suggests the category and mode of payment. You check it before it is saved. This needs internet and a one-time setup, see below.
+
 On a phone it opens on what you spent today, with **Add expense** at the bottom. Swipe from left to right for transactions by day, week, month or year, and for the settings. On a PC it has an **Overview** of your spending by day, week, month or year: the total compared with the period before, a chart, and the split by category and mode of payment. Click a column to open that day or month. Weeks start on Sunday.
 
 The eye next to **Spent today** hides all amounts on that device. Tap it again to show them.
@@ -39,6 +41,17 @@ The script can also write every expense in another spreadsheet of yours, in a ta
 2. Choose **tryNextMonthOnACopy** next to **Run** to see the next month in a test copy of the spreadsheet. Delete the copy afterwards.
 3. Choose **setUpSalaryStrat** and click **Run**. It turns on the nightly check.
 4. Deploy a **New version** as described above.
+
+### Read receipts (optional)
+
+Google Gemini reads the receipts, with a free key of your own. On the free tier, Google may use what you send, so the pictures of your receipts too, to improve its products. When the free limit is used up, reading stops until later.
+
+1. Open https://aistudio.google.com/apikey, sign in, and create an API key. Do not turn on billing for its project, so it stays free.
+2. Paste the key in `GEMINI_KEY` near the top of the script, and press **Ctrl+S**.
+3. Choose **tryReceiptReader** next to **Run** and click **Run**. Allow the new permission: the script needs it to contact Gemini. The log should say **Ready**.
+4. Deploy a **New version** as described above.
+
+Never put the key anywhere public. It stays in your own script.
 
 ### Your other devices
 

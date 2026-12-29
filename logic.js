@@ -112,6 +112,20 @@ export function choices(standard, list, field, { added = [], removed = [] } = {}
   return out;
 }
 
+/** What the app fills in from a receipt. `unsure` names what the receipt did not show, so that the person looks there first. */
+export function fromReceipt(r, now, payments) {
+  const tidy = s => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 120), listed = (list, s) => list.find(o => lower(o) === lower(tidy(s))) || '';
+  const today = dateOf(now), store = tidy(r.store), item = tidy(r.item), total = Number(r.total);
+  // One item: its description. More than one: the store.
+  const name = r.item_count === 1 ? item || store : store || item;
+  const amount = total > 0 && total < 1e10 ? typeAmount(total.toFixed(2).replace(/\.00$/, '')).text : '';
+  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(r.date), real = m && m[1] >= '2000' && dateOf(new Date(+m[1], m[2] - 1, +m[3])) === r.date && r.date <= today;
+  const date = real ? r.date : today, time = /^([01]\d|2[0-3]):[0-5]\d$/.test(r.time) ? r.time : date === today ? timeOf(now) : '';
+  const category = listed(CATEGORIES, r.category), payment = listed(payments, r.payment);
+  const unsure = [!name && 'name', !amount && 'total', !real && 'date', !category && 'category', !payment && 'mode of payment'].filter(Boolean);
+  return { name, amount, date, time, category, payment, unsure };
+}
+
 export const validUrl = u => /^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/.test(u);
 
 const b64 = s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

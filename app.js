@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import { call, changeList, connection, lists, salary, setConnection, sync } from './sync.js';
 import {
-  CATEGORIES, budgetMonth, budgetSpan, budgetToday, KINDS, PAYMENTS, PEOPLE, byOther, isOwed, choices, connectLink, dateOf, esc, groupByDate, monthTotal, newestFirst, parseAmount, period, periodName, peso, salaryToday,
+  CATEGORIES, budgetMonth, budgetSpan, budgetToday, KINDS, PAYMENTS, PEOPLE, byOther, isOwed, choices, connectLink, dateOf, esc, fromReceipt, groupByDate, monthTotal, newestFirst, parseAmount, period, periodName, peso, salaryToday,
   readConnectLink, search, shift, showDate, showTime, sum, timeOf, typeAmount, validUrl, money, privacy, weekSpan, within,
 } from './logic.js';
 import { roll } from './roll.js';
@@ -211,21 +211,37 @@ function settleForm(t) {
     ${t.settledDate ? '<button type="button" class="plain wide" data-act="unsettle">Mark as not settled</button>' : ''}</form></div>`;
 }
 
+/** Add receipt: take a picture, wait while it is read, then check the answer before it is saved. */
+function receiptPage() {
+  const { stage, error } = draft.receipt;
+  if (stage === 'check') return editor();
+  const files = '<input type="file" accept="image/*" data-file id="choose-file" hidden><input type="file" accept="image/*" capture="environment" data-file id="native-camera" hidden>';
+  const picture = draft.photo ? `<img class="preview" src="${esc(draft.photo)}" alt="Your receipt">` : '';
+  const picks = `<div class="picks"><button data-act="camera"><span class="tile">${icon('camera')}</span>${picture ? 'Retake' : 'Use camera'}</button><button data-act="choose"><span class="tile">${icon('image')}</span>Choose picture</button></div>${files}`;
+  const [title, body] = {
+    pick: ['Add a receipt', `${picks}<p class="muted small receipt-tip">Lay it flat in good light, with the store name, the date and the total in the picture. Google Gemini reads it, and you check the answer before it is saved.</p>`],
+    reading: ['Reading your receipt…', `${picture}<div class="reading" role="status" aria-label="Reading your receipt"><i></i></div>`],
+    failed: ['That did not work', `<p class="error" role="alert">${esc(error)}</p>${picture}<button class="main" data-act="read-again">Try again</button><button class="plain wide" data-act="type-receipt">Type it in myself</button>${picks}`],
+  }[stage];
+  return `<div class="panel"><div class="top"><span class="round ghost"></span><button class="round" data-act="cancel" aria-label="Cancel">${icon('close')}</button></div><h1 id="ask">${title}</h1><div class="receipt">${body}</div></div>`;
+}
+
 /** All fields of one expense on one page. Typing is kept in the draft, so a new picture does not lose it. */
 function editor() {
+  const receipt = draft.receipt, unsure = receipt?.unsure || [];
   const d = draft, pick = (field, label) => {
     const options = [...optionsOf(field)], value = d[field];
     if (value && !options.includes(value)) options.push(value);
     return `<label>${label}<select name="${field}">${value ? '' : '<option value="">Not set</option>'}${options.map(o => `<option ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('')}${field === 'category' ? '</select></label>' : `<option value="${OTHER}">Others…</option></select></label>
       <input name="${field}Other" aria-label="Other ${label.toLowerCase()}" placeholder="Type it here" maxlength="60" autocomplete="off" hidden>`}`;
   };
-  return `<div class="panel"><div class="top"><button class="round" data-act="cancel" aria-label="Cancel">${icon('close')}</button><h1 id="ask">Edit expense</h1><span class="round ghost"></span></div>
-    <form data-form="edit" class="edit"><label class="amount"><span aria-hidden="true">₱</span><input name="amount" aria-label="Amount" value="${esc(d.amount)}" autocomplete="off" inputmode="decimal" data-amount placeholder="0"></label>
+  return `<div class="panel"><div class="top"><button class="round" data-act="cancel" aria-label="Cancel">${icon('close')}</button><h1 id="ask">${receipt ? 'Check your receipt' : 'Edit expense'}</h1><span class="round ghost"></span></div>
+    <form data-form="${receipt ? 'receipt' : 'edit'}" class="edit">${unsure.length ? `<p class="unsure">Not found on the receipt: ${unsure.join(', ')}.${unsure.includes('date') ? ' The date is set to today.' : ''}</p>` : ''}<label class="amount"><span aria-hidden="true">₱</span><input name="amount" aria-label="Amount" value="${esc(d.amount)}" autocomplete="off" inputmode="decimal" data-amount placeholder="0"></label>
     <label>Expense<input name="name" value="${esc(d.name)}" maxlength="120" autocomplete="off"></label>
     ${pick('category', 'Category')}${pick('payment', 'Mode of payment')}${pick('paidBy', 'Who paid')}
     <div class="two"><label>Date<input type="date" name="date" value="${esc(d.date)}"></label><label>Time<input type="time" name="time" value="${esc(d.time)}"></label></div>
     ${pictureField(d)}
-    <p class="error" role="alert"></p><button class="main">Save changes</button></form></div>`;
+    <p class="error" role="alert"></p><button class="main">${receipt ? 'Save expense' : 'Save changes'}</button></form></div>`;
 }
 
 /** The page where modes of payment are added and removed. */
@@ -303,7 +319,7 @@ function paint(html) {
 
 function render() {
   const before = lastRoute, at0 = scroller().scrollTop;
-  const route = location.hash.slice(1) || '/', [, page, arg] = route.split('/'), moved = route !== lastRoute, asking = page === 'add' || page === 'edit' || page === 'settle';
+  const route = location.hash.slice(1) || '/', [, page, arg] = route.split('/'), moved = route !== lastRoute, asking = page === 'add' || page === 'receipt' || page === 'edit' || page === 'settle';
   if (page === 'edit' || page === 'settle') {
     const id = decodeURIComponent(arg || ''), t = expenses.find(t => t.id === id);
     if (!t || (page === 'settle' && !byOther(t))) return replace('#/');
@@ -314,9 +330,15 @@ function render() {
     sheet.innerHTML = page === 'settle' ? settleForm(t) : editor();
     fitAmount();
     if (draft.hasPhoto && !draft.photoEdit) loadPhoto(id, renderId, '#edit-photo', page === 'settle');
+  } else if (page === 'receipt') {
+    if (!draft?.receipt) return replace('#/');
+    renderId++;
+    stopCamera();
+    sheet.innerHTML = receiptPage();
+    fitAmount();
   } else if (asking) {
     const n = Number(arg);
-    if (!draft || !STEPS[n]) return replace('#/');
+    if (!draft || draft.receipt || !STEPS[n]) return replace('#/');
     // A reload or a jump forward cannot skip a question.
     const missing = STEPS.slice(0, n).findIndex(s => !draft[s.field]);
     if (missing >= 0) return replace(`#/add/${missing}`);
@@ -341,11 +363,11 @@ function render() {
   setMenu(moved || asking ? false : menuOpen);
   colorEdge();
   showSyncStatus();
-  if (moved && before !== null && !/^\/(add|edit|settle)/.test(before)) places.set(before, at0);
+  if (moved && before !== null && !/^\/(add|receipt|edit|settle)/.test(before)) places.set(before, at0);
   if (moved) {
     const beside = wide.matches && page === 't' && /^\/(t\/|transactions)/.test(lastRoute || '');
     if (asking) { sheet.scrollTop = 0; (sheet.querySelector('[autofocus]') || sheet).focus(); }
-    else if (!beside) { if (!/^\/(add|edit|settle)/.test(lastRoute || '')) scroller().scrollTop = /^\/t\//.test(before) ? places.get(route) || 0 : 0; if (!view.contains(document.activeElement)) view.focus({ preventScroll: true }); }
+    else if (!beside) { if (!/^\/(add|receipt|edit|settle)/.test(lastRoute || '')) scroller().scrollTop = /^\/t\//.test(before) ? places.get(route) || 0 : 0; if (!view.contains(document.activeElement)) view.focus({ preventScroll: true }); }
   }
   if (moved && lastRoute !== null) visited = true;
   lastRoute = route;
@@ -557,9 +579,36 @@ async function removeExpense(id) {
   });
 }
 
+/** Sends the picture to the script in the sheet, which asks Gemini, and fills in the form. */
+async function readReceipt() {
+  const d = draft, { photo } = d;
+  d.receipt = { stage: 'reading' };
+  render();
+  try {
+    const payments = optionsOf('payment'), { receipt: r } = await call('receipt', { photo, today, categories: CATEGORIES, payments });
+    if (!r?.is_receipt) throw new Error('No receipt could be read in this picture. Try a sharper one.');
+    const { unsure, ...found } = fromReceipt(r, new Date(), payments);
+    Object.assign(d, found, { paidBy: 'Me', receipt: { stage: 'check', unsure } });
+  } catch (e) {
+    d.receipt = { stage: 'failed', error: e.outdated ? 'The script in your sheet is an older version. Update it first, as described in the guide.' : e.message };
+  }
+  // The person may have left in the meantime.
+  if (draft === d && location.hash === '#/receipt') render();
+}
+
+function saveReceipt(form) {
+  readEditor(form);
+  const error = form.querySelector('.error'), value = parseAmount(draft.amount), name = draft.name.trim();
+  const problem = !value ? ['amount', 'Enter an amount, like 150 or 99.50.'] : !name ? ['name', 'Type what the expense was.'] : !draft.category ? ['category', 'Choose a category.']
+    : !draft.payment ? [form.payment.value === OTHER ? 'paymentOther' : 'payment', 'Choose how you paid.'] : !draft.paidBy ? [form.paidBy.value === OTHER ? 'paidByOther' : 'paidBy', 'Choose who paid.'] : !/^\d{4}-\d\d-\d\d$/.test(draft.date) ? ['date', 'Choose a date.'] : null;
+  if (problem) { error.textContent = problem[1]; return form[problem[0]].focus(); }
+  Object.assign(draft, { amount: value, name });
+  return save(form.querySelector('.main'));
+}
+
 async function save(button) {
   button.disabled = true;
-  const now = new Date(), { photo, photoEdit, ...fields } = draft;
+  const now = new Date(), { photo, photoEdit, receipt, ...fields } = draft;
   for (const f of ['payment']) { fields[f] = spelled(f, fields[f]); remember(f, fields[f]); }
   fields.paidBy = spelled('paidBy', fields.paidBy);
   const id = crypto.randomUUID();
@@ -592,10 +641,13 @@ function shrink(source, width, height) {
 async function usePicture(file) {
   const url = URL.createObjectURL(file), img = new Image();
   img.src = url;
-  try { await img.decode(); if (draft) { draft.photo = shrink(img, img.naturalWidth, img.naturalHeight); draft.photoEdit = 'new'; render(); } }
+  try { await img.decode(); if (draft) { draft.photo = shrink(img, img.naturalWidth, img.naturalHeight); draft.photoEdit = 'new'; pictured(); } }
   catch { toast('That file could not be opened as a picture.'); }
   URL.revokeObjectURL(url);
 }
+
+/** A new picture of a receipt is read at once, unless the person chose to type it in. */
+const pictured = () => draft.receipt && !draft.receipt.typed ? readReceipt() : render();
 
 function stopCamera() {
   stream?.getTracks().forEach(t => t.stop());
@@ -627,13 +679,20 @@ function snap() {
   if (!v.videoWidth) return;
   draft.photo = shrink(v, v.videoWidth, v.videoHeight);
   draft.photoEdit = 'new';
-  render();
+  pictured();
 }
 
 // ---------- Events ----------
 
 const actions = {
   start() { draft = {}; go('#/add/0'); },
+  receipt() {
+    if (!connection()) return toast('Connect Google Sheets in Settings first. It is needed to read receipts.');
+    draft = { receipt: { stage: 'pick' } };
+    go('#/receipt');
+  },
+  'read-again': () => readReceipt(),
+  'type-receipt'() { const now = new Date(); Object.assign(draft, { name: '', amount: '', category: '', payment: '', paidBy: 'Me', date: dateOf(now), time: timeOf(now), receipt: { stage: 'check', typed: true } }); render(); },
   back() { history.back(); },
   cancel() { if (draft.editing) return leaveEditor(); draft = null; replace('#/'); },
   edit(b) {
@@ -736,6 +795,7 @@ document.addEventListener('submit', async e => {
   e.preventDefault();
   const form = e.target, error = form.querySelector('.error');
   if (form.dataset.form === 'edit') return saveEdit(form);
+  if (form.dataset.form === 'receipt') return saveReceipt(form);
   if (form.dataset.form === 'settle') return saveSettlement(form);
   if (form.dataset.form === 'budget') {
     const amount = parseAmount(form.v.value);
@@ -774,7 +834,7 @@ document.addEventListener('submit', async e => {
   } catch (err) { error.textContent = err.message; button.disabled = false; button.textContent = 'Connect'; }
 });
 
-for (const type of ['input', 'change']) sheet.addEventListener(type, e => { const f = e.target.closest('[data-form=edit], [data-form=settle]'); if (f && draft?.editing && !e.target.matches('[data-file]')) readEditor(f); });
+for (const type of ['input', 'change']) sheet.addEventListener(type, e => { const f = e.target.closest('[data-form=edit], [data-form=receipt], [data-form=settle]'); if (f && (draft?.editing || draft?.receipt) && !e.target.matches('[data-file]')) readEditor(f); });
 addEventListener('hashchange', render);
 wide.addEventListener('change', render);
 addEventListener('online', runSync);
