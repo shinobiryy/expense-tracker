@@ -4,7 +4,7 @@ Open it on a phone or PC: https://shinobiryy.github.io/expense-tracker/
 
 Tap **Add expense** and answer one question at a time: what it was, how much, category, how you paid, and an optional picture. The date and time are added for you. Expenses are saved on the device first, then sent to your own Google Sheet, so it also works offline.
 
-Tap **Add receipt** to take or choose a picture of a receipt instead. The app fills in the name (the item when there is only one, otherwise the store), the total and the date, and suggests the category and mode of payment. You check it before it is saved. This needs internet and a one-time setup, see below.
+Tap **Add receipt** to take or choose a picture of a receipt instead. The app fills in the name (the item when there is only one, otherwise the store), the total and the date, and suggests the category and mode of payment. You check the answers one by one, choose whether it counts on the day of the receipt or today, and then save it. This needs internet and a one-time setup, see below.
 
 On a phone it opens on what you spent today, with **Add expense** at the bottom. Swipe from left to right for transactions by day, week, month or year, and for the settings. On a PC it has an **Overview** of your spending by day, week, month or year: the total compared with the period before, a chart, and the split by category and mode of payment. Click a column to open that day or month. Weeks start on Sunday.
 

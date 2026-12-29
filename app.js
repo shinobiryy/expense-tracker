@@ -1,8 +1,8 @@
 import * as db from './db.js';
 import { call, changeList, connection, lists, salary, setConnection, sync } from './sync.js';
 import {
-  CATEGORIES, budgetMonth, budgetSpan, budgetToday, KINDS, PAYMENTS, PEOPLE, byOther, isOwed, choices, connectLink, dateOf, esc, fromReceipt, groupByDate, monthTotal, newestFirst, parseAmount, period, periodName, peso, salaryToday,
-  readConnectLink, search, shift, showDate, showTime, sum, timeOf, typeAmount, validUrl, money, privacy, weekSpan, within,
+  CATEGORIES, budgetMonth, budgetSpan, budgetToday, KINDS, PAYMENTS, PEOPLE, byOther, isOwed, choices, connectLink, dateOf, dayNote, esc, fromReceipt, groupByDate, monthTotal, newestFirst, parseAmount, period, periodName, peso, salaryToday,
+  readConnectLink, search, shift, showDate, showTime, sum, timeOf, toDate, typeAmount, validUrl, money, privacy, weekSpan, within,
 } from './logic.js';
 import { roll } from './roll.js';
 import { icon, iconFor } from './icons.js';
@@ -30,6 +30,17 @@ const STEPS = [
   { field: 'paidBy', ask: 'Who paid?', type: 'pick', options: () => optionsOf('paidBy'), hint: 'Type a name' },
   { field: 'photo', ask: 'Add a picture?', type: 'photo' },
 ];
+// After a receipt was read: the same questions with the answers filled in, one at a time.
+const CHECK = [
+  { field: 'amount', ask: 'Is this the total?', blank: 'How much was it?', type: 'amount' },
+  { field: 'name', ask: 'What did you buy?', type: 'text', hint: 'Lunch at Jollibee' },
+  { field: 'date', ask: 'Which day should it count on?', type: 'date' },
+  ...STEPS.filter(s => s.type === 'pick'),
+  { ask: 'Ready to save?', type: 'review' },
+];
+const steps = () => draft?.receipt ? CHECK : STEPS;
+const LOADING = ['Sending your picture', 'Finding the store name', 'Reading the small print', 'Adding up the centavos', 'Looking for the date', 'Squinting at the faded ink', 'Double-checking the total', 'Matching your categories', 'Smoothing out the wrinkles', 'Almost there'];
+const TIPS = ['Swipe an expense to the left to edit or delete it.', 'Lay the receipt flat, in good light, for the best result.', 'Tap the eye on the home screen to hide your amounts.', 'What you don’t spend today is shared over the days that remain.', 'Swipe to the right on the home screen to open the menu.'];
 
 // Drawn at once, inside the tap, so that phones open the keyboard for the next question.
 // The categories are fixed: each has its own column in the Salary Strat tab.
@@ -128,10 +139,12 @@ function home() {
 }
 
 function step(n) {
-  const s = STEPS[n], value = s.type === 'amount' ? typeAmount(String(draft.amount ?? '')).text : draft[s.field] ?? '';
+  const list = steps(), s = list[n], receipt = draft.receipt, value = s.type === 'amount' ? typeAmount(Number(draft.amount || 0).toFixed(2).replace(/\.00$/, '')).text.replace(/^0$/, '') : draft[s.field] ?? '';
   let body;
-  if (s.type === 'photo') {
-    body = `${draft.photo ? `<img class="preview" src="${esc(draft.photo)}" alt="Your picture"><button class="plain" data-act="no-photo">Remove picture</button>` : ''}
+  if (s.type === 'date') body = dayChoice();
+  else if (s.type === 'review') body = review();
+  else if (s.type === 'photo') {
+    body = `${draft.photo ? `${frame(draft.photo, 'Your picture')}<button class="plain" data-act="no-photo">Remove picture</button>` : ''}
       <div class="picks"><button data-act="camera"><span class="tile">${icon('camera')}</span>${draft.photo ? 'Retake' : 'Use camera'}</button>
       <button data-act="choose"><span class="tile">${icon('image')}</span>Choose picture</button></div>
       <input type="file" accept="image/*" data-file id="choose-file" hidden><input type="file" accept="image/*" capture="environment" data-file id="native-camera" hidden>
@@ -141,17 +154,45 @@ function step(n) {
     const options = s.options(), typed = value && !options.includes(value);
     body = `<div class="picks">${options.map(o => `<button data-pick="${esc(o)}" aria-pressed="${o === value}"><span class="tile">${iconFor(o, s.field)}</span>${esc(o)}</button>`).join('')}
       ${s.fixed ? '' : `<button data-act="other" aria-expanded="${!!typed}"><span class="tile">${icon('plus')}</span>Others</button>`}</div>
-      ${s.fixed ? '' : `<form class="other" data-form="step" ${typed ? '' : 'hidden'}><input name="v" aria-label="${s.hint}" placeholder="${s.hint}" value="${typed ? esc(value) : ''}" maxlength="60" autocomplete="off"><button class="main">Next</button></form>`}`;
+      ${s.fixed ? '' : `<form class="other" data-form="step" ${typed ? '' : 'hidden'}><input name="v" aria-label="${s.hint}" placeholder="${s.hint}" value="${typed ? esc(value) : ''}" maxlength="60" autocomplete="off"><button class="main">Next</button></form>`}
+      ${receipt && value && !typed ? '<button class="main go-on" data-act="keep">Continue</button>' : ''}`;
   } else {
     body = `<form data-form="step">${s.type === 'amount'
-      ? `<label class="amount"><span aria-hidden="true">₱</span><input name="v" aria-label="${s.ask}" value="${value}" autocomplete="off" inputmode="decimal" data-amount placeholder="0" autofocus></label>`
-      : `<input name="v" aria-label="${s.ask}" value="${esc(value)}" autocomplete="off" maxlength="120" placeholder="${s.hint}" autofocus>`}
-      <p class="error" role="alert"></p><button class="main">Next</button></form>`;
+      ? `<label class="amount"><span aria-hidden="true">₱</span><input name="v" aria-label="${s.ask}" value="${value}" autocomplete="off" inputmode="decimal" data-amount placeholder="0" ${receipt && value ? '' : 'autofocus'}></label>`
+      : `<input name="v" aria-label="${s.ask}" value="${esc(value)}" autocomplete="off" maxlength="120" placeholder="${s.hint}" ${receipt && value ? '' : 'autofocus'}>`}
+      <p class="error" role="alert"></p><button class="main">${receipt ? 'Continue' : 'Next'}</button></form>`;
   }
   return `<div class="panel"><div class="top"><button class="round" data-act="back" aria-label="Back">${icon('left')}</button>
-    <div class="bar" role="img" aria-label="Question ${n + 1} of ${STEPS.length}">${STEPS.map((_, i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="bar" role="img" aria-label="Question ${n + 1} of ${list.length}">${list.map((_, i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div>
     <button class="round" data-act="cancel" aria-label="Cancel">${icon('close')}</button></div>
-    <h1 id="ask">${s.ask}</h1>${body}</div>`;
+    <h1 id="ask">${s.blank && !value ? s.blank : s.ask}</h1>${receipt && !receipt.typed && ['amount', 'name', 'category', 'payment'].includes(s.field) ? origin(s.field) : ''}${body}</div>`;
+}
+
+/** Says whether an answer came from the receipt, so the person knows where to look twice. */
+const origin = field => draft.receipt.unsure.includes(field) ? '<p class="origin missing">Not on the receipt</p>' : `<p class="origin">${icon('check')}From your receipt</p>`;
+
+/** A picture in a frame of its own shape, standing or lying. Tapping it shows it large. */
+const frame = (src, alt) => `<button type="button" class="shot" data-act="zoom" aria-label="Show the picture large"><img src="${esc(src)}" alt="${esc(alt)}"></button>`;
+
+const longDay = date => toDate(date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', ...(date.slice(0, 4) !== today.slice(0, 4) && { year: 'numeric' }) });
+
+/** The day on the receipt, today, or another one. */
+function dayChoice() {
+  const { receipt, date } = draft, own = receipt.date && receipt.date !== today, other = date && date !== today && date !== receipt.date;
+  const card = (day, name, title) => `<button class="day-card" data-act="use-day" data-day="${day}" aria-pressed="${date === day}"><span class="tile">${icon(name)}</span><span class="what"><small>${title}</small><b>${longDay(day)}</b><small>${dayNote(day, today)}</small></span></button>`;
+  return `${receipt.date || receipt.typed ? '' : '<p class="origin missing">No date on the receipt</p>'}<div class="day-cards">${own ? card(receipt.date, 'bills', 'Date on the receipt') : ''}${card(today, 'calendar', receipt.date === today ? 'Today, as on the receipt' : 'Log it today')}
+    <button class="day-card" data-act="other" aria-expanded="${!!other}"><span class="tile">${icon('edit')}</span><span class="what"><b>Another day</b></span></button></div>
+    <form class="other" data-form="day" ${other ? '' : 'hidden'}><input type="date" name="v" aria-label="Another day" max="${today}" value="${other ? date : ''}"><p class="error" role="alert"></p><button class="main">Continue</button></form>`;
+}
+
+/** The last step: everything at a glance. Each line opens its question again. */
+function review() {
+  const d = draft, line = (n, name, value) => `<button data-act="revise" data-n="${n}"><span>${name}</span><b>${esc(value)}</b>${icon('right')}</button>`;
+  const tools = `<div class="buttons tools">${d.photo ? `<button class="soft" data-act="rotate">${icon('rotate')}Rotate</button>` : ''}<button class="soft" data-act="camera">${icon('camera')}${d.photo ? 'Retake' : 'Camera'}</button><button class="soft" data-act="choose">${icon('image')}${d.photo ? 'Replace' : 'Choose picture'}</button></div>`;
+  return `<button class="review-total" data-act="revise" data-n="0" aria-label="Change the amount">${peso(d.amount)}</button>
+    <div class="review">${CHECK.map((s, i) => s.field && s.field !== 'amount' ? line(i, { name: 'Expense', date: 'Date', category: 'Category', payment: 'Paid with', paidBy: 'Paid by' }[s.field], s.field === 'date' ? showDate(d.date, today) : d[s.field]) : '').join('')}</div>
+    <button class="main" data-act="save">Save expense</button>
+    <div class="review-photo">${d.photo ? frame(d.photo, 'Your receipt') : ''}${tools}</div>${FILES}`;
 }
 
 function listing(current) {
@@ -194,7 +235,7 @@ function detail(id) {
 /** Take, choose or remove one picture. Used for the expense itself and for the proof of a settlement. */
 function pictureField(d) {
   const any = (d.hasPhoto && !d.photoEdit) || d.photo;
-  return `<div class="picture">${any ? `<div id="edit-photo" class="photo">${d.photo ? `<img src="${esc(d.photo)}" alt="Your picture">` : '<p class="muted">Loading picture…</p>'}</div>` : ''}
+  return `<div class="picture">${any ? `<div id="edit-photo" class="photo">${d.photo ? frame(d.photo, 'Your picture') : '<p class="muted">Loading picture…</p>'}</div>` : ''}
     <div class="buttons"><button type="button" class="soft" data-act="camera">${icon('camera')}${any ? 'Retake' : 'Camera'}</button><button type="button" class="soft" data-act="choose">${icon('image')}Choose picture</button>${any ? '<button type="button" class="plain" data-act="no-photo">Remove picture</button>' : ''}</div></div>
     <input type="file" accept="image/*" data-file id="choose-file" hidden><input type="file" accept="image/*" capture="environment" data-file id="native-camera" hidden>`;
 }
@@ -211,37 +252,63 @@ function settleForm(t) {
     ${t.settledDate ? '<button type="button" class="plain wide" data-act="unsettle">Mark as not settled</button>' : ''}</form></div>`;
 }
 
-/** Add receipt: take a picture, wait while it is read, then check the answer before it is saved. */
+const FILES = '<input type="file" accept="image/*" data-file id="choose-file" hidden><input type="file" accept="image/*" capture="environment" data-file id="native-camera" hidden>';
+const paper = `<svg class="paper" viewBox="0 0 120 150" aria-hidden="true"><path class="sheet" d="M14 6h92v134l-11.500-8-11.500 8-11.500-8-11.500 8-11.500-8-11.500 8-11.500-8-11.500 8z"/><path class="ink" d="M40 28h40M28 50h34M78 50h14M28 66h26M78 66h14M28 82h38M78 82h14"/><path class="ink total" d="M28 106h22M66 106h26"/></svg>`;
+
+/** Add receipt: take a picture and wait while it is read. The answers are then checked one by one. */
 function receiptPage() {
   const { stage, error } = draft.receipt;
-  if (stage === 'check') return editor();
-  const files = '<input type="file" accept="image/*" data-file id="choose-file" hidden><input type="file" accept="image/*" capture="environment" data-file id="native-camera" hidden>';
-  const picture = draft.photo ? `<img class="preview" src="${esc(draft.photo)}" alt="Your receipt">` : '';
-  const picks = `<div class="picks"><button data-act="camera"><span class="tile">${icon('camera')}</span>${picture ? 'Retake' : 'Use camera'}</button><button data-act="choose"><span class="tile">${icon('image')}</span>Choose picture</button></div>${files}`;
-  const [title, body] = {
-    pick: ['Add a receipt', `${picks}<p class="muted small receipt-tip">Lay it flat in good light, with the store name, the date and the total in the picture. Google Gemini reads it, and you check the answer before it is saved.</p>`],
-    reading: ['Reading your receipt…', `${picture}<div class="reading" role="status" aria-label="Reading your receipt"><i></i></div>`],
-    failed: ['That did not work', `<p class="error" role="alert">${esc(error)}</p>${picture}<button class="main" data-act="read-again">Try again</button><button class="plain wide" data-act="type-receipt">Type it in myself</button>${picks}`],
-  }[stage];
-  return `<div class="panel"><div class="top"><span class="round ghost"></span><button class="round" data-act="cancel" aria-label="Cancel">${icon('close')}</button></div><h1 id="ask">${title}</h1><div class="receipt">${body}</div></div>`;
+  const source = main => `<div class="source"><button class="${main ? 'main' : 'soft'}" data-act="camera">${icon('camera')}${main ? 'Take a photo' : 'New photo'}</button><button class="soft" data-act="choose">${icon('image')}Choose from gallery</button></div>${FILES}`;
+  const body = {
+    pick: () => `<div class="scan-card">${paper}<i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i></div>
+      <h1 id="ask">Add a receipt</h1><p class="muted lead">Take one clear photo. The store, total and date are filled in for you to check.</p>${source(true)}<p class="muted small fine">Read by Google Gemini. Nothing is saved until you confirm.</p>`,
+    reading: () => `<div class="loading">${paper}<h1 id="ask" role="status">Reading your receipt</h1><p class="loading-line" aria-hidden="true">${LOADING[0]}</p><div class="progress"><i></i></div><p class="muted small loading-tip"><b>Did you know?</b> ${TIPS[Math.floor(Math.random() * TIPS.length)]}</p></div>`,
+    failed: () => `<div class="failed"><span class="tile large">${icon('bills')}</span><h1 id="ask">That receipt didn’t go through</h1><p class="muted lead" role="alert">${esc(error)}</p><button class="main" data-act="read-again">Try again</button><button class="soft" data-act="type-receipt">Enter the details myself</button>${source(false)}</div>`,
+  }[stage]();
+  return `<div class="panel receipt ${stage}"><div class="top"><span class="round ghost"></span><button class="round" data-act="cancel" aria-label="Cancel">${icon('close')}</button></div>${body}</div>`;
+}
+
+let loadingTimer = null;
+/** The bar slows down as it goes, because nobody knows how long the answer takes. It reaches the end only with the answer. */
+function playLoading() {
+  const since = performance.now() - draft.receipt.at, bar = sheet.querySelector('.progress i'), line = sheet.querySelector('.loading-line');
+  bar.animate([{ transform: 'scaleX(.04)' }, { transform: 'scaleX(.45)', offset: .12 }, { transform: 'scaleX(.75)', offset: .35 }, { transform: 'scaleX(.94)' }], { duration: 30000, fill: 'forwards' }).currentTime = since;
+  clearInterval(loadingTimer);
+  let at = Math.min(LOADING.length - 1, Math.floor(since / 1700));
+  line.textContent = LOADING[at];
+  loadingTimer = setInterval(() => {
+    if (!line.isConnected || at >= LOADING.length - 1) return clearInterval(loadingTimer);
+    line.textContent = LOADING[++at];
+    if (!calm.matches) line.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'ease-out' });
+  }, 1700);
+}
+
+/** Fills the bar, so the next screen does not cut it off halfway. */
+async function finishLoading() {
+  clearInterval(loadingTimer);
+  const bar = sheet.querySelector('.progress i'), line = sheet.querySelector('.loading-line');
+  if (!bar) return;
+  line.textContent = 'Got it';
+  const from = getComputedStyle(bar).transform;
+  bar.animate([{ transform: from }, { transform: 'scaleX(1)' }], { duration: 380, easing: 'ease-out', fill: 'forwards' });
+  await new Promise(ok => setTimeout(ok, 560));
 }
 
 /** All fields of one expense on one page. Typing is kept in the draft, so a new picture does not lose it. */
 function editor() {
-  const receipt = draft.receipt, unsure = receipt?.unsure || [];
   const d = draft, pick = (field, label) => {
     const options = [...optionsOf(field)], value = d[field];
     if (value && !options.includes(value)) options.push(value);
     return `<label>${label}<select name="${field}">${value ? '' : '<option value="">Not set</option>'}${options.map(o => `<option ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('')}${field === 'category' ? '</select></label>' : `<option value="${OTHER}">Others…</option></select></label>
       <input name="${field}Other" aria-label="Other ${label.toLowerCase()}" placeholder="Type it here" maxlength="60" autocomplete="off" hidden>`}`;
   };
-  return `<div class="panel"><div class="top"><button class="round" data-act="cancel" aria-label="Cancel">${icon('close')}</button><h1 id="ask">${receipt ? 'Check your receipt' : 'Edit expense'}</h1><span class="round ghost"></span></div>
-    <form data-form="${receipt ? 'receipt' : 'edit'}" class="edit">${unsure.length ? `<p class="unsure">Not found on the receipt: ${unsure.join(', ')}.${unsure.includes('date') ? ' The date is set to today.' : ''}</p>` : ''}<label class="amount"><span aria-hidden="true">₱</span><input name="amount" aria-label="Amount" value="${esc(d.amount)}" autocomplete="off" inputmode="decimal" data-amount placeholder="0"></label>
+  return `<div class="panel"><div class="top"><button class="round" data-act="cancel" aria-label="Cancel">${icon('close')}</button><h1 id="ask">Edit expense</h1><span class="round ghost"></span></div>
+    <form data-form="edit" class="edit"><label class="amount"><span aria-hidden="true">₱</span><input name="amount" aria-label="Amount" value="${esc(d.amount)}" autocomplete="off" inputmode="decimal" data-amount placeholder="0"></label>
     <label>Expense<input name="name" value="${esc(d.name)}" maxlength="120" autocomplete="off"></label>
     ${pick('category', 'Category')}${pick('payment', 'Mode of payment')}${pick('paidBy', 'Who paid')}
     <div class="two"><label>Date<input type="date" name="date" value="${esc(d.date)}"></label><label>Time<input type="time" name="time" value="${esc(d.time)}"></label></div>
     ${pictureField(d)}
-    <p class="error" role="alert"></p><button class="main">${receipt ? 'Save expense' : 'Save changes'}</button></form></div>`;
+    <p class="error" role="alert"></p><button class="main">Save changes</button></form></div>`;
 }
 
 /** The page where modes of payment are added and removed. */
@@ -318,6 +385,7 @@ function paint(html) {
 }
 
 function render() {
+  if ((location.hash.slice(1) || '/') !== lastRoute) closeViewer();
   const before = lastRoute, at0 = scroller().scrollTop;
   const route = location.hash.slice(1) || '/', [, page, arg] = route.split('/'), moved = route !== lastRoute, asking = page === 'add' || page === 'receipt' || page === 'edit' || page === 'settle';
   if (page === 'edit' || page === 'settle') {
@@ -332,10 +400,19 @@ function render() {
     if (draft.hasPhoto && !draft.photoEdit) loadPhoto(id, renderId, '#edit-photo', page === 'settle');
   } else if (page === 'receipt') {
     if (!draft?.receipt) return replace('#/');
+    const n = Number(arg), checking = draft.receipt.stage === 'check';
+    if (!checking && arg !== undefined) return replace('#/receipt');
+    if (checking) {
+      if (arg === undefined || !CHECK[n]) return replace('#/receipt/0');
+      const missing = CHECK.slice(0, n).findIndex(s => !draft[s.field]);
+      if (missing >= 0) return replace(`#/receipt/${missing}`);
+      if (CHECK[n].type === 'review') draft.receipt.revise = false;
+    }
     renderId++;
     stopCamera();
-    sheet.innerHTML = receiptPage();
+    sheet.innerHTML = checking ? step(n) : receiptPage();
     fitAmount();
+    if (draft.receipt.stage === 'reading') playLoading();
   } else if (asking) {
     const n = Number(arg);
     if (!draft || draft.receipt || !STEPS[n]) return replace('#/');
@@ -456,7 +533,7 @@ async function loadPhoto(id, current, into = '#photo', proof = false) {
   try {
     let data = await db.getPhoto(key);
     if (!data) { data = (await call('photo', { id, which: proof ? 'proof' : 'photo' })).photo; await db.putPhoto(key, data); }
-    html = `<img src="${esc(data)}" alt="${proof ? 'Proof of settlement for' : 'Picture of'} ${esc(t.name)}">`;
+    html = frame(data, `${proof ? 'Proof of settlement for' : 'Picture of'} ${t.name}`);
   } catch (e) { html = `<p class="error">The picture could not be loaded. ${esc(e.message)}</p>`; }
   if (current === renderId && $(into)) $(into).innerHTML = html;
 }
@@ -495,9 +572,10 @@ async function runSync() {
 }
 
 function answer(value) {
-  const n = Number(location.hash.split('/')[2]);
-  draft[STEPS[n].field] = value;
-  go(`#/add/${n + 1}`);
+  const [, page, at] = location.hash.split('/'), n = Number(at);
+  draft[steps()[n].field] = value;
+  // Changed from the overview: straight back to it.
+  if (draft.receipt?.revise) history.back(); else go(`#/${page}/${n + 1}`);
 }
 
 /** Something typed that was deleted from the list before comes back to it. */
@@ -582,13 +660,15 @@ async function removeExpense(id) {
 /** Sends the picture to the script in the sheet, which asks Gemini, and fills in the form. */
 async function readReceipt() {
   const d = draft, { photo } = d;
-  d.receipt = { stage: 'reading' };
+  d.receipt = { stage: 'reading', at: performance.now() };
   render();
   try {
     const payments = optionsOf('payment'), { receipt: r } = await call('receipt', { photo, today, categories: CATEGORIES, payments });
     if (!r?.is_receipt) throw new Error('No receipt could be read in this picture. Try a sharper one.');
     const { unsure, ...found } = fromReceipt(r, new Date(), payments);
-    Object.assign(d, found, { paidBy: 'Me', receipt: { stage: 'check', unsure } });
+    const dated = !unsure.includes('date');
+    Object.assign(d, { name: found.name, amount: parseAmount(found.amount), category: found.category, payment: found.payment, paidBy: 'Me', receipt: { stage: 'check', unsure, date: dated ? found.date : '', time: dated ? found.time : '' } });
+    if (draft === d && location.hash === '#/receipt') await finishLoading();
   } catch (e) {
     d.receipt = { stage: 'failed', error: e.outdated ? 'The script in your sheet is an older version. Update it first, as described in the guide.' : e.message };
   }
@@ -596,15 +676,13 @@ async function readReceipt() {
   if (draft === d && location.hash === '#/receipt') render();
 }
 
-function saveReceipt(form) {
-  readEditor(form);
-  const error = form.querySelector('.error'), value = parseAmount(draft.amount), name = draft.name.trim();
-  const problem = !value ? ['amount', 'Enter an amount, like 150 or 99.50.'] : !name ? ['name', 'Type what the expense was.'] : !draft.category ? ['category', 'Choose a category.']
-    : !draft.payment ? [form.payment.value === OTHER ? 'paymentOther' : 'payment', 'Choose how you paid.'] : !draft.paidBy ? [form.paidBy.value === OTHER ? 'paidByOther' : 'paidBy', 'Choose who paid.'] : !/^\d{4}-\d\d-\d\d$/.test(draft.date) ? ['date', 'Choose a date.'] : null;
-  if (problem) { error.textContent = problem[1]; return form[problem[0]].focus(); }
-  Object.assign(draft, { amount: value, name });
-  return save(form.querySelector('.main'));
+/** Today gets the time of now, and the day on the receipt its own time. Another day has none. */
+function chooseDay(day) {
+  draft.time = day === today ? (draft.receipt.date === today && draft.receipt.time) || timeOf(new Date()) : day === draft.receipt.date ? draft.receipt.time : '';
+  answer(day);
 }
+
+const closeViewer = () => document.querySelector('#viewer')?.remove();
 
 async function save(button) {
   button.disabled = true;
@@ -646,8 +724,8 @@ async function usePicture(file) {
   URL.revokeObjectURL(url);
 }
 
-/** A new picture of a receipt is read at once, unless the person chose to type it in. */
-const pictured = () => draft.receipt && !draft.receipt.typed ? readReceipt() : render();
+/** The first picture of a receipt is read at once. Replacing it later changes only the picture. */
+const pictured = () => draft.receipt && draft.receipt.stage !== 'check' ? readReceipt() : render();
 
 function stopCamera() {
   stream?.getTracks().forEach(t => t.stop());
@@ -692,7 +770,27 @@ const actions = {
     go('#/receipt');
   },
   'read-again': () => readReceipt(),
-  'type-receipt'() { const now = new Date(); Object.assign(draft, { name: '', amount: '', category: '', payment: '', paidBy: 'Me', date: dateOf(now), time: timeOf(now), receipt: { stage: 'check', typed: true } }); render(); },
+  'type-receipt'() { Object.assign(draft, { paidBy: 'Me', receipt: { stage: 'check', typed: true, unsure: [], date: '', time: '' } }); render(); },
+  keep() { answer(draft[steps()[Number(location.hash.split('/')[2])].field]); },
+  'use-day'(b) { chooseDay(b.dataset.day); },
+  revise(b) { draft.receipt.revise = true; go(`#/receipt/${b.dataset.n}`); },
+  async rotate() {
+    const d = draft, img = new Image();
+    img.src = d.photo;
+    await img.decode();
+    const c = document.createElement('canvas'), x = c.getContext('2d');
+    c.width = img.naturalHeight; c.height = img.naturalWidth;
+    x.translate(c.width, 0); x.rotate(Math.PI / 2); x.drawImage(img, 0, 0);
+    d.photo = c.toDataURL('image/jpeg', 0.9);
+    if (draft === d) render();
+  },
+  zoom(b) {
+    closeViewer();
+    document.body.insertAdjacentHTML('beforeend', `<div id="viewer" role="dialog" aria-modal="true" aria-label="Picture" data-act="unzoom"><button class="round" data-act="unzoom" aria-label="Close">${icon('close')}</button></div>`);
+    $('#viewer').append(b.querySelector('img').cloneNode());
+    $('#viewer button').focus();
+  },
+  unzoom() { closeViewer(); },
   back() { history.back(); },
   cancel() { if (draft.editing) return leaveEditor(); draft = null; replace('#/'); },
   edit(b) {
@@ -766,6 +864,8 @@ document.addEventListener('click', e => {
   if (b.dataset.pick !== undefined) answer(b.dataset.pick); else actions[b.dataset.act](b);
 });
 listen(view);
+// The frame takes the shape of its picture as soon as that is known.
+document.addEventListener('load', e => { const box = e.target.parentNode; if (box?.classList?.contains('shot')) { box.style.setProperty('--shape', e.target.naturalWidth / e.target.naturalHeight); box.classList.add('ready'); } }, true);
 document.addEventListener('change', e => {
   if (e.target.id === 'jump' || e.target.id === 'tx-date') {
     // Typing a date changes it piece by piece, so wait for a pause.
@@ -789,13 +889,18 @@ document.addEventListener('input', e => {
 });
 // iPhone Safari ignores the no-zoom setting of the page, so the pinch itself is refused.
 document.addEventListener('gesturestart', e => e.preventDefault());
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (stream) stopCamera(); else if (menuOpen) setMenu(false); else if (draft) actions.cancel(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#viewer')) closeViewer(); else if (stream) stopCamera(); else if (menuOpen) setMenu(false); else if (draft) actions.cancel(); } });
 
 document.addEventListener('submit', async e => {
   e.preventDefault();
   const form = e.target, error = form.querySelector('.error');
   if (form.dataset.form === 'edit') return saveEdit(form);
-  if (form.dataset.form === 'receipt') return saveReceipt(form);
+  if (form.dataset.form === 'day') {
+    const day = form.v.value;
+    if (/^\d{4}-\d\d-\d\d$/.test(day) && day <= today) return chooseDay(day);
+    error.textContent = day > today ? 'Choose today or an earlier day.' : 'Choose a day.';
+    return form.v.focus();
+  }
   if (form.dataset.form === 'settle') return saveSettlement(form);
   if (form.dataset.form === 'budget') {
     const amount = parseAmount(form.v.value);
@@ -816,7 +921,7 @@ document.addEventListener('submit', async e => {
     return runSync();
   }
   if (form.dataset.form === 'step') {
-    const raw = form.v.value.trim(), amount = location.hash === '#/add/1', value = amount ? parseAmount(raw) : raw;
+    const raw = form.v.value.trim(), amount = steps()[Number(location.hash.split('/')[2])].type === 'amount', value = amount ? parseAmount(raw) : raw;
     if (value) return answer(value);
     if (error) error.textContent = amount ? 'Enter an amount, like 150 or 99.50.' : 'Type what the expense was.';
     return form.v.focus();
@@ -834,7 +939,7 @@ document.addEventListener('submit', async e => {
   } catch (err) { error.textContent = err.message; button.disabled = false; button.textContent = 'Connect'; }
 });
 
-for (const type of ['input', 'change']) sheet.addEventListener(type, e => { const f = e.target.closest('[data-form=edit], [data-form=receipt], [data-form=settle]'); if (f && (draft?.editing || draft?.receipt) && !e.target.matches('[data-file]')) readEditor(f); });
+for (const type of ['input', 'change']) sheet.addEventListener(type, e => { const f = e.target.closest('[data-form=edit], [data-form=settle]'); if (f && draft?.editing && !e.target.matches('[data-file]')) readEditor(f); });
 addEventListener('hashchange', render);
 wide.addEventListener('change', render);
 addEventListener('online', runSync);

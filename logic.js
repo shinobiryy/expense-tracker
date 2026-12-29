@@ -122,8 +122,15 @@ export function fromReceipt(r, now, payments) {
   const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(r.date), real = m && m[1] >= '2000' && dateOf(new Date(+m[1], m[2] - 1, +m[3])) === r.date && r.date <= today;
   const date = real ? r.date : today, time = /^([01]\d|2[0-3]):[0-5]\d$/.test(r.time) ? r.time : date === today ? timeOf(now) : '';
   const category = listed(CATEGORIES, r.category), payment = listed(payments, r.payment);
-  const unsure = [!name && 'name', !amount && 'total', !real && 'date', !category && 'category', !payment && 'mode of payment'].filter(Boolean);
+  const unsure = [!name && 'name', !amount && 'amount', !real && 'date', !category && 'category', !payment && 'payment'].filter(Boolean);
   return { name, amount, date, time, category, payment, unsure };
+}
+
+/** What choosing this day means for the totals, for a receipt from another day. */
+export function dayNote(date, today) {
+  const { start, end } = budgetMonth(today);
+  if (date === today) return 'Counts in today’s spending and this month’s budget';
+  return date >= start && date < end ? 'Counts in this month’s budget, not in today’s spending' : 'Won’t count in this month’s budget';
 }
 
 export const validUrl = u => /^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/.test(u);

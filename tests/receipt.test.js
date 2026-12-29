@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeGoogle } from './fake-google.js';
-import { fromReceipt } from '../logic.js';
+import { dayNote, fromReceipt } from '../logic.js';
 
 const photo = 'data:image/jpeg;base64,/9j/', now = new Date(2026, 11, 29, 15, 30), pay = ['GCash', 'Cash'];
 const read = { is_receipt: true, store: 'Jollibee', item_count: 3, item: '', total: 1250.5, date: '2026-12-27', time: '12:10', category: 'Food', payment: 'Cash' };
@@ -17,9 +17,15 @@ test('many items use the store, one item uses its description', () => {
 });
 test('says what the receipt did not show, and refuses impossible answers', () => {
   const r = fromReceipt({ is_receipt: true, store: '', item_count: 0, item: '', total: 0, date: '', time: '', category: 'unknown', payment: 'unknown' }, now, pay);
-  assert.deepEqual(r, { name: '', amount: '', date: '2026-12-29', time: '15:30', category: '', payment: '', unsure: ['name', 'total', 'date', 'category', 'mode of payment'] });
+  assert.deepEqual(r, { name: '', amount: '', date: '2026-12-29', time: '15:30', category: '', payment: '', unsure: ['name', 'amount', 'date', 'category', 'payment'] });
   for (const date of ['2027-01-01', '2026-02-31', '12/27/2026', null]) assert.deepEqual(fromReceipt({ ...read, date }, now, pay).unsure, ['date']);
   assert.equal(fromReceipt({ ...read, time: '25:00' }, now, pay).time, '');
+});
+test('says what a day means for the totals', () => {
+  assert.match(dayNote('2026-12-29', '2026-12-29'), /today’s spending and this/);
+  for (const d of ['2026-12-14', '2026-12-28']) assert.match(dayNote(d, '2026-12-29'), /not in today/);
+  for (const d of ['2026-12-13', '2026-11-09']) assert.match(dayNote(d, '2026-12-29'), /Won’t count/);
+  assert.match(dayNote('2026-12-20', '2027-01-05'), /not in today/);
 });
 test('the script sends the picture without storing it, and returns the answer without saving anything', () => {
   const g = google(); let sent, options;
