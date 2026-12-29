@@ -36,7 +36,7 @@ const CHECK = [
   { field: 'name', ask: 'What did you buy?', type: 'text', hint: 'Lunch at Jollibee' },
   { field: 'date', ask: 'Which day should it count on?', type: 'date' },
   ...STEPS.filter(s => s.type === 'pick'),
-  { ask: 'Ready to save?', type: 'review' },
+  { type: 'review' },
 ];
 const steps = () => draft?.receipt ? CHECK : STEPS;
 const LOADING = ['Sending your picture', 'Finding the store name', 'Reading the small print', 'Adding up the centavos', 'Looking for the date', 'Squinting at the faded ink', 'Double-checking the total', 'Matching your categories', 'Smoothing out the wrinkles', 'Almost there'];
@@ -142,7 +142,7 @@ function step(n) {
   const list = steps(), s = list[n], receipt = draft.receipt, value = s.type === 'amount' ? typeAmount(Number(draft.amount || 0).toFixed(2).replace(/\.00$/, '')).text.replace(/^0$/, '') : draft[s.field] ?? '';
   let body;
   if (s.type === 'date') body = dayChoice();
-  else if (s.type === 'review') body = review();
+  else if (s.type === 'review') return review();
   else if (s.type === 'photo') {
     body = `${draft.photo ? `${frame(draft.photo, 'Your picture')}<button class="plain" data-act="no-photo">Remove picture</button>` : ''}
       <div class="picks"><button data-act="camera"><span class="tile">${icon('camera')}</span>${draft.photo ? 'Retake' : 'Use camera'}</button>
@@ -185,14 +185,17 @@ function dayChoice() {
     <form class="other" data-form="day" ${other ? '' : 'hidden'}><input type="date" name="v" aria-label="Another day" max="${today}" value="${other ? date : ''}"><p class="error" role="alert"></p><button class="main">Continue</button></form>`;
 }
 
-/** The last step: everything at a glance. Each line opens its question again. */
+/** The last step, laid out like a checkout: the total with the receipt, the details, and the button near the thumb. */
 function review() {
-  const d = draft, line = (n, name, value) => `<button data-act="revise" data-n="${n}"><span>${name}</span><b>${esc(value)}</b>${icon('right')}</button>`;
-  const tools = `<div class="buttons tools">${d.photo ? `<button class="soft" data-act="rotate">${icon('rotate')}Rotate</button>` : ''}<button class="soft" data-act="camera">${icon('camera')}${d.photo ? 'Retake' : 'Camera'}</button><button class="soft" data-act="choose">${icon('image')}${d.photo ? 'Replace' : 'Choose picture'}</button></div>`;
-  return `<button class="review-total" data-act="revise" data-n="0" aria-label="Change the amount">${peso(d.amount)}</button>
-    <div class="review">${CHECK.map((s, i) => s.field && s.field !== 'amount' ? line(i, { name: 'Expense', date: 'Date', category: 'Category', payment: 'Paid with', paidBy: 'Paid by' }[s.field], s.field === 'date' ? showDate(d.date, today) : d[s.field]) : '').join('')}</div>
-    <button class="main" data-act="save">Save expense</button>
-    <div class="review-photo">${d.photo ? frame(d.photo, 'Your receipt') : ''}${tools}</div>${FILES}`;
+  const d = draft, total = peso(d.amount), long = total.length > 11 ? ' long' : '';
+  const names = { amount: ['Amount', 'cash'], name: ['Expense', 'tag'], date: ['Date', 'calendar'], category: ['Category', 'list'], payment: ['Paid with', 'card'], paidBy: ['Paid by', 'person'] };
+  const line = (s, n) => `<button data-act="revise" data-n="${n}">${icon(names[s.field][1])}<span>${names[s.field][0]}</span><b>${esc(s.field === 'amount' ? total : s.field === 'date' ? showDate(d.date, today) : d[s.field])}</b>${icon('right')}</button>`;
+  return `<div class="panel checkout"><div class="top"><button class="round" data-act="back" aria-label="Back">${icon('left')}</button><h1 id="ask">Review expense</h1><button class="round" data-act="cancel" aria-label="Cancel">${icon('close')}</button></div>
+    <section class="bill"><div><small>Total amount</small><p class="bill-total${long}">${total}</p><p class="bill-name">${esc(d.name)}</p></div>
+    ${d.photo ? `<button class="receipt-thumb" data-act="zoom" aria-label="View the receipt"><span class="shot"><img src="${esc(d.photo)}" alt="Your receipt"></span><small>${icon('search')}View</small></button>` : ''}</section>
+    <h2>Details</h2><div class="review">${CHECK.map((s, n) => s.field ? line(s, n) : '').join('')}</div>
+    <p class="counts">${icon('gauge')}${byOther(d) ? `${esc(d.paidBy)} paid. It is logged in your budget once you settle it` : linked() && d.category !== 'Food' ? `${esc(d.category)} has its own column, so your Food budget stays the same` : dayNote(d.date, today)}.</p>
+    <div class="pay-bar"><p class="${long}"><small>Total</small><b>${total}</b></p><button class="main" data-act="save">Save expense</button></div>${FILES}</div>`;
 }
 
 function listing(current) {
@@ -782,15 +785,22 @@ const actions = {
     c.width = img.naturalHeight; c.height = img.naturalWidth;
     x.translate(c.width, 0); x.rotate(Math.PI / 2); x.drawImage(img, 0, 0);
     d.photo = c.toDataURL('image/jpeg', 0.9);
-    if (draft === d) render();
+    if (draft !== d) return;
+    render();
+    const large = $('#viewer img');
+    if (large) large.src = d.photo;
   },
   zoom(b) {
     closeViewer();
     document.body.insertAdjacentHTML('beforeend', `<div id="viewer" role="dialog" aria-modal="true" aria-label="Picture" data-act="unzoom"><button class="round" data-act="unzoom" aria-label="Close">${icon('close')}</button></div>`);
     $('#viewer').append(b.querySelector('img').cloneNode());
+    // Before saving, the picture can still be changed here.
+    if (sheet.querySelector('.checkout')) $('#viewer').insertAdjacentHTML('beforeend', `<div class="viewer-tools"><button data-act="rotate">${icon('rotate')}Rotate</button><button data-act="retake">${icon('camera')}Retake</button><button data-act="swap">${icon('image')}Replace</button></div>`);
     $('#viewer button').focus();
   },
   unzoom() { closeViewer(); },
+  retake() { closeViewer(); openCamera(); },
+  swap() { closeViewer(); actions.choose(); },
   back() { history.back(); },
   cancel() { if (draft.editing) return leaveEditor(); draft = null; replace('#/'); },
   edit(b) {
