@@ -1,0 +1,26 @@
+/* The colors that can be chosen in Settings. Each has the same lightness as the green, so text stays equally readable.
+   They also work on a single element, which is how the samples in Settings are drawn. */
+
+:root, [data-color=green] { --top: #17694f; --middle: #166449; --low: #125641; --shine: #68ecb280; --shine2: #3cbe8a2e; --side: #1696a880; --soft: #cbe2d7; --blob: #3fa67c; --blob2: #15616a; --meter1: #8ff0c1; --meter2: #e9fff4; --shade: #093c2a80;
+  --accent: #0b7a4b; --tint: #e4f1ea; --bar: #0b7a4b; --btn1: #17694c; --btn2: #0d4d37; --fade-1: #246a51; --fade-2: #5c9580; --fade-3: #a5c8b9; --fade-4: #dce9e3; }
+[data-mode=dark], [data-mode=dark] [data-color=green] { --accent: #4fd394; --tint: #17362a; --bar: #2fa36c; --btn1: #1a7d58; --btn2: #125f43; --fade-1: #0f4836; --fade-2: #0a3125; --fade-3: #061c15; --fade-4: #020a07; }
+
+[data-color=blue] { --top: #1e5b99; --middle: #1a5793; --low: #184b7e; --shine: #acd3ff80; --shine2: #56a8fe2e; --side: #00989f80; --soft: #cadef5; --blob: #3e93eb; --blob2: #056267; --meter1: #bddcfe; --meter2: #f5f9ff; --shade: #0b335b80;
+  --accent: #0167ba; --tint: #e3effc; --bar: #0167ba; --btn1: #1a5b9b; --btn2: #104273; --fade-1: #275e97; --fade-2: #5d8bbe; --fade-3: #a4c2e4; --fade-4: #dbe7f4; }
+[data-mode=dark][data-color=blue], [data-mode=dark] [data-color=blue] { --accent: #7fbbfe; --tint: #17304c; --bar: #1f8df3; --btn1: #1b6cb9; --btn2: #14528e; --fade-1: #143e6a; --fade-2: #0d2a49; --fade-3: #07182a; --fade-4: #020811; }
+
+[data-color=indigo] { --top: #534d9b; --middle: #4f4995; --low: #443f7f; --shine: #c8c9fe80; --shine2: #9a95fe2e; --side: #b064b580; --soft: #d8d9f6; --blob: #867fee; --blob2: #714174; --meter1: #d3d4fe; --meter2: #f8f8fe; --shade: #2e2a5c80;
+  --accent: #5f53bf; --tint: #ebecfd; --bar: #5f53bf; --btn1: #534c9c; --btn2: #3c3774; --fade-1: #555199; --fade-2: #807fbf; --fade-3: #b9bae5; --fade-4: #e3e4f4; }
+[data-mode=dark][data-color=indigo], [data-mode=dark] [data-color=indigo] { --accent: #aeacff; --tint: #2c2a4c; --bar: #8176f5; --btn1: #635abb; --btn2: #4a448f; --fade-1: #38346b; --fade-2: #262449; --fade-3: #15142b; --fade-4: #070612; }
+
+[data-color=plum] { --top: #7e3f72; --middle: #783b6d; --low: #67345d; --shine: #feb2ed80; --shine2: #e376ce2e; --side: #8576cd80; --soft: #ebd3e5; --blob: #c56bb3; --blob2: #564d84; --meter1: #ffc2f0; --meter2: #fef6fc; --shade: #49214280;
+  --accent: #974087; --tint: #f7e8f3; --bar: #974087; --btn1: #7f3e72; --btn2: #5e2c54; --fade-1: #7e4472; --fade-2: #a8749c; --fade-3: #d5b2cd; --fade-4: #eee1eb; }
+[data-mode=dark][data-color=plum], [data-mode=dark] [data-color=plum] { --accent: #fc84e5; --tint: #40243a; --bar: #c65fb3; --btn1: #974988; --btn2: #733768; --fade-1: #572b4e; --fade-2: #3b1d35; --fade-3: #22101f; --fade-4: #0d050b; }
+
+[data-color=copper] { --top: #844725; --middle: #7f4321; --low: #6d3a1e; --shine: #ffbf9e80; --shine2: #ee83482e; --side: #c0676f80; --soft: #eed6ca; --blob: #ce7646; --blob2: #7b4348; --meter1: #feccb2; --meter2: #fff7f3; --shade: #4d261080;
+  --accent: #a04b14; --tint: #f8eae3; --bar: #a04b14; --btn1: #854623; --btn2: #633217; --fade-1: #844b2c; --fade-2: #ad7a5f; --fade-3: #d9b6a5; --fade-4: #f0e2dc; }
+[data-mode=dark][data-color=copper], [data-mode=dark] [data-color=copper] { --accent: #ff9963; --tint: #432719; --bar: #d06c31; --btn1: #9f5327; --btn2: #793e1c; --fade-1: #5b3018; --fade-2: #3e2010; --fade-3: #241208; --fade-4: #0e0603; }
+
+[data-color=graphite] { --top: #555a62; --middle: #50565d; --low: #454a50; --shine: #c5d0de80; --shine2: #9ba5b22e; --side: #7d888e80; --soft: #d9dcdf; --blob: #89919c; --blob2: #50575c; --meter1: #d0d9e4; --meter2: #f7f9fc; --shade: #2f333780;
+  --accent: #5f6771; --tint: #ecedef; --bar: #5f6771; --btn1: #545a62; --btn2: #3d4147; --fade-1: #575c63; --fade-2: #83888e; --fade-3: #bcbfc3; --fade-4: #e4e5e7; }
+[data-mode=dark][data-color=graphite], [data-mode=dark] [data-color=graphite] { --accent: #adb8c6; --tint: #2d2f33; --bar: #838c98; --btn1: #646b74; --btn2: #4c5158; --fade-1: #3a3e43; --fade-2: #272a2d; --fade-3: #16171a; --fade-4: #070809; }

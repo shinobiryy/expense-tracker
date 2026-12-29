@@ -65,7 +65,7 @@ const OTHER = '\u2026other', ACTS = 156, MANAGE = { payments: 'payment' };
 let menuOpen = false, visited = false;
 // Opened from the Home Screen of an iPhone or iPad.
 document.documentElement.classList.toggle('ios-app', navigator.standalone === true);
-const themes = [...document.querySelectorAll('meta[name=theme-color]')].map(m => [m, m.content]);
+const { theme } = window, edges = document.querySelectorAll('meta[name=theme-color]');
 
 
 // ---------- Screens ----------
@@ -324,19 +324,28 @@ function manage(field) {
     <p class="muted small">Deleting one only removes the button. Past expenses keep it.</p></div>`;
 }
 
+/** Light or dark, and the color. Kept on this device only. */
+function look() {
+  const pick = (kind, value, inside) => `<button data-act="look" data-kind="${kind}" data-value="${value}" aria-pressed="${theme[kind] === value}">${inside}</button>`;
+  return `<section class="card look"><h2>Appearance</h2>
+    <div class="segments" role="group" aria-label="Light or dark">${Object.entries(theme.modes).map(([v, name]) => pick('mode', v, name)).join('')}</div>
+    <h3>Color</h3><div class="swatches" role="group" aria-label="Color">${Object.entries(theme.colors).map(([v, name]) => pick('color', v, `<i data-color="${v}">${icon('check')}</i>${name}`)).join('')}</div></section>`;
+}
+
 function settings(link) {
   const c = connection(), from = link && readConnectLink(link);
   if (c && !from) return `<header class="page-head">${menuButton}<h1>Settings</h1></header>${syncNote()}
+    <div class="settings">${look()}
     <section class="card form"><h2>Google Sheets</h2><p class="muted" data-sync></p>
     <div class="buttons"><button class="soft" data-act="sync">Sync now</button><button class="soft" data-act="copy">Copy link for another device</button></div>
     <p class="muted small">The link contains your passcode, so send it only to yourself. On an iPhone, paste it into the app you opened from the Home Screen.</p>
-    <button class="plain" data-act="disconnect">Disconnect this device</button></section>`;
-  return `<header class="page-head">${menuButton}<h1>Connect Google Sheets</h1></header>
-    <form class="card form" data-form="connect"><p>${from ? 'Connect this device to your sheet? Continue only if this link is your own.' : 'Do the one-time setup in your sheet first, then enter the two things from it here.'}</p>
+    <button class="plain" data-act="disconnect">Disconnect this device</button></section></div>`;
+  return `<header class="page-head">${menuButton}<h1>${from ? 'Connect Google Sheets' : 'Settings'}</h1></header>
+    <div class="settings"><form class="card form" data-form="connect">${from ? '' : '<h2>Connect Google Sheets</h2>'}<p>${from ? 'Connect this device to your sheet? Continue only if this link is your own.' : 'Do the one-time setup in your sheet first, then enter the two things from it here.'}</p>
     <label>Web app link, or the link copied from your other device<input name="url" value="${esc(from?.url)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
     <label>Passcode<input name="passcode" type="password" value="${esc(from?.passcode)}" autocomplete="off"></label>
     <p class="error" role="alert"></p><button class="main">Connect</button>
-    ${from ? '' : '<p><a href="https://github.com/shinobiryy/expense-tracker#connect-your-google-sheet" target="_blank" rel="noopener">How to set up the sheet</a></p>'}</form>`;
+    ${from ? '' : '<p><a href="https://github.com/shinobiryy/expense-tracker#connect-your-google-sheet" target="_blank" rel="noopener">How to set up the sheet</a></p>'}</form>${from ? '' : look()}</div>`;
 }
 
 // ---------- Rolling numbers after adding an expense ----------
@@ -458,10 +467,12 @@ function render() {
 /** The browser's own bar on top: the start of the gradient on the home screen, otherwise the color of the page or the menu. */
 function colorEdge() {
   const home = sheet.hidden && !wide.matches && !!view.querySelector('.today'), green = home && !menuOpen;
-  const menu = menuOpen && getComputedStyle($('#nav')).backgroundColor;
-  themes.forEach(([meta, color]) => { meta.content = green ? '#17694f' : menu || color; });
+  const color = menuOpen ? getComputedStyle($('#nav')).backgroundColor : getComputedStyle(document.documentElement).getPropertyValue(green ? '--top' : '--bg').trim();
+  edges.forEach(meta => { meta.content = color; });
   document.documentElement.classList.toggle('green', green);
 }
+
+addEventListener('theme', colorEdge);
 
 function setMenu(open) {
   const nav = $('#nav'), had = nav.contains(document.activeElement);
@@ -836,6 +847,12 @@ const actions = {
   list() { visited ? history.back() : go('#/transactions'); },
   menu() { setMenu(true); },
   privacy() { privacy.on = !privacy.on; localStorage.setItem('expense-private', privacy.on ? '1' : '0'); rolling = null; render(); },
+  // Only the marks change, so a half-typed link on the same page stays.
+  look(b) {
+    const { kind, value } = b.dataset;
+    theme.set(kind, value);
+    view.querySelectorAll(`[data-act=look][data-kind=${kind}]`).forEach(x => x.setAttribute('aria-pressed', x === b));
+  },
   'menu-close'() { setMenu(false); },
   'tx-shift'(b) { filter.date = shift(filter.kind, filter.date, Number(b.dataset.n)); render(); },
   other(b) { const f = sheet.querySelector('.other'); f.hidden = false; b.setAttribute('aria-expanded', 'true'); f.v.focus(); },

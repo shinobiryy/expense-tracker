@@ -10,6 +10,8 @@ On a phone it opens on what you spent today, with **Add expense** at the bottom.
 
 The eye next to **Spent today** hides all amounts on that device. Tap it again to show them.
 
+Choose **Automatic**, **Light** or **Dark** in **Settings > Appearance**, and one of six colors for the gradient, the buttons and the charts. Automatic follows your device. Each device keeps its own choice.
+
 ## Connect your Google Sheet
 
 Do this once, on a PC. It takes a few minutes.

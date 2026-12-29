@@ -7,7 +7,7 @@
 <!-- The page may only contact this site and Google Apps Script (the bridge to your own sheet). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<!-- On an iPhone the page runs up behind the clock, so the green starts at the very top. -->
+<!-- On an iPhone the page runs up behind the clock, so the gradient starts at the very top. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -17,6 +17,9 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/coin-180.png">
 <link rel="icon" href="icons/coin-192.png">
+<!-- Before the styles, so the page never flashes in the wrong mode. -->
+<script src="theme.js"></script>
+<link rel="stylesheet" href="colors.css">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
