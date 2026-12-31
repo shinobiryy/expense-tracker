@@ -7,6 +7,7 @@ export function fakeGoogle(passcode = 'test-pass-1', source = new URL('../google
   const clean = v => typeof v === 'string' && v.startsWith("'") ? v.slice(1) : v;
   const range = (r, c, n, w) => ({
     setValues(v) { v.forEach((row, i) => row.forEach((x, j) => { (state.rows[r - 1 + i] ||= [])[c - 1 + j] = clean(x); })); return this; },
+    setRichTextValue(v) { state.link = v.url; return this.setValues([[v.text]]); },
     setFontWeight() { return this; }, setNumberFormats() { return this; },
     getValues: () => state.rows.slice(r - 1, r - 1 + n).map(x => Array.from({ length: w }, (_, j) => x[c - 1 + j] ?? '')),
     getDisplayValues() {
@@ -20,7 +21,8 @@ export function fakeGoogle(passcode = 'test-pass-1', source = new URL('../google
   const blob = (bytes, type, name) => ({ getBytes: () => bytes, getContentType: () => type, name });
   const folder = { createFile(b) { const id = 'file' + files.size; files.set(id, b); return { getUrl: () => `https://drive.google.com/file/d/${id}/view` }; } };
   const ctx = {
-    SpreadsheetApp: { openById: () => salary.api, getActiveSpreadsheet: () => ({ getSheetByName: n => state.name === n ? sheet : null, getSheets: () => [sheet], insertSheet: () => sheet }), flush() {} },
+    SpreadsheetApp: { openById: () => salary.api, getActiveSpreadsheet: () => ({ getSheetByName: n => state.name === n ? sheet : null, getSheets: () => [sheet], insertSheet: () => sheet }), flush() {}, newRichTextValue() { const v = {}, b = { setText(t) { v.text = t; return b; }, setLinkUrl(u) { v.url = u; return b; }, build: () => v }; return b; } },
+    Maps: { newGeocoder: () => ({ setLanguage() { return this; }, reverseGeocode: () => state.maps() }) },
     LockService: { getScriptLock: () => ({ hasLock: () => false, waitLock() {}, releaseLock() {} }) },
     DriveApp: { getFoldersByName: () => ({ hasNext: () => true, next: () => folder }), getFileById: id => ({ getBlob: () => files.get(id), getParents: () => ({ hasNext: () => true, next: () => ({ getName: () => 'Expense Tracker Photos' }) }), setTrashed: () => state.trashed.push(id) }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => state.props[k] ?? null, setProperty: (k, v) => { state.props[k] = v; } }) },

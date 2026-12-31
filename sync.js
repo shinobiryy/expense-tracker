@@ -45,6 +45,24 @@ async function syncLists(base) {
   store({ base, ops: stored().ops.slice(ops.length) });
 }
 
+// Where expenses were added, by ID, until the sheet has it. Sent after the expense, so a slow or missing location never holds it up.
+const PLACES = 'expense-places';
+const places = () => { try { return JSON.parse(localStorage.getItem(PLACES)) || {}; } catch { return {}; } };
+export function setPlace(id, place) {
+  const all = places();
+  if (place) all[id] = place; else delete all[id];
+  localStorage.setItem(PLACES, JSON.stringify(all));
+}
+
+async function sendPlaces() {
+  const kept = new Map((await db.all()).map(t => [t.id, t]));
+  for (const [id, place] of Object.entries(places())) {
+    if (kept.get(id)?.waiting === true) continue; // Not in the sheet yet.
+    if (kept.has(id)) await call('place', { id, place });
+    setPlace(id);
+  }
+}
+
 async function send(t) {
   if (t.waiting === 'delete') { await call('delete', { id: t.id }); return db.remove(t.id); }
   const { waiting, order, rev, ...expense } = t;
@@ -72,6 +90,7 @@ export function sync(changed) {
       again = false;
       // A deletion is held for a moment, so it can be undone.
       for (const t of (await db.all()).filter(t => t.waiting && !(t.hold > Date.now()))) { await attempt(() => send(t)); await changed(); }
+      await attempt(sendPlaces);
       const { rows, lists, salary: found } = await call('list');
       storeSalary(found);
       await db.replaceSent(rows.map((r, i) => ({ ...r, amount: Number(r.amount) || 0, time: time24(r.time), hasPhoto: !!r.photoUrl, settledTime: time24(r.settledTime), hasProof: !!r.proofUrl, order: i })));

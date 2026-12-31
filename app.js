@@ -1,5 +1,5 @@
 import * as db from './db.js';
-import { call, changeList, connection, lists, salary, setConnection, sync } from './sync.js';
+import { call, changeList, connection, lists, salary, setConnection, setPlace, sync } from './sync.js';
 import {
   budgetMonth, budgetOf, budgetSpan, budgetTitle, connectCode, labelOf, labels, nameTaken, categoriesOf, chosenBudget, inCategory, isStandard, KINDS, PAYMENTS, PEOPLE, byOther, isOwed, choices, dateOf, dayNote, esc, fromReceipt, groupByDate, newestFirst, parseAmount, period, periodName, peso,
   readConnectLink, search, shift, showDate, showTime, sum, timeOf, toDate, typeAmount, validUrl, money, privacy, weekSpan, within,
@@ -276,6 +276,7 @@ function detail(id) {
   if (!t) return `${back}<p class="blank muted">This expense is no longer in your sheet.</p>`;
   const lines = [['Date', showDate(t.date, undefined, true)], ['Time', showTime(t.time)], ['Category', labelOf(t.category)], ['Paid with', t.payment], ['Paid by', t.paidBy || 'Me'],
     ...(byOther(t) ? isOwed(t) ? [['Settled', 'Not yet']] : [['Settled date', showDate(t.settledDate, undefined, true)], ['Settled time', showTime(t.settledTime)]] : []),
+    ...(t.location ? [['Location', t.location]] : []),
     ['Google Sheets', t.waiting ? 'Waiting to sync' : 'Saved']];
   return `${back}<article class="detail${isOwed(t) ? ' owed' : ''}"><span class="tile large">${iconFor(t.category)}</span><h1>${esc(t.name)}</h1><p class="hero">${money(t.amount)}</p>
     <dl class="lines">${lines.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v || 'Not set')}</dd></div>`).join('')}</dl>
@@ -382,6 +383,9 @@ function look() {
     <h3>Color</h3><div class="swatches" role="group" aria-label="Color">${Object.entries(theme.colors).map(([v, name]) => pick('color', v, `<i data-color="${v}">${icon('check')}</i>${name}`)).join('')}</div></section>`;
 }
 
+const placeCard = () => `<section class="card look"><h2>Location</h2><p class="muted small">Saves where you are when you add an expense, in the Location column of your sheet. Kept on this device.</p>
+    <div class="segments" role="group" aria-label="Save location">${[['on', 'On'], ['off', 'Off']].map(([v, name]) => `<button data-act="location" data-value="${v}" aria-pressed="${placeOn() === (v === 'on')}">${name}</button>`).join('')}</div></section>`;
+
 const waitingNow = () => { const n = expenses.filter(t => t.waiting).length; return n ? `${n} ${n === 1 ? 'expense' : 'expenses'}` : ''; };
 
 let script = ''; // Loaded with the guide, because an iPhone copies only right after a tap.
@@ -398,7 +402,7 @@ function guide() {
 function settings(link) {
   const c = connection(), from = link && readConnectLink(link);
   if (c && !from) return `<header class="page-head">${menuButton}<h1>Settings</h1></header>${syncNote()}
-    <div class="settings">${categoryCard()}${mainCard()}${look()}
+    <div class="settings">${categoryCard()}${mainCard()}${placeCard()}${look()}
     <section class="card form"><h2>Google Sheets</h2><p class="muted" data-sync></p>
     <div class="buttons"><button class="soft" data-act="sync">Sync now</button><button class="soft" data-act="copy">Copy code for another device</button></div>
     <p class="muted small">Paste the code in Settings on the other device. It contains your passcode, so send it only to yourself.</p>
@@ -408,7 +412,7 @@ function settings(link) {
     <label>Web app link, or the code copied from your other device<input name="url" value="${esc(from?.url)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
     <label>Passcode<input name="passcode" type="password" value="${esc(from?.passcode)}" autocomplete="off"></label>
     <p class="error" role="alert"></p><button class="main">Connect</button>
-    ${from ? '' : '<p><a href="#/guide">How to set up the sheet</a></p>'}</form>${from ? '' : categoryCard() + mainCard() + look()}</div>`;
+    ${from ? '' : '<p><a href="#/guide">How to set up the sheet</a></p>'}</form>${from ? '' : categoryCard() + mainCard() + placeCard() + look()}</div>`;
 }
 
 // ---------- Rolling numbers after adding an expense ----------
@@ -791,9 +795,18 @@ function chooseDay(day) {
 
 const closeViewer = () => document.querySelector('#viewer')?.remove();
 
+/** Where the phone is now: { lat, lng }, or null when that is off, blocked or not found. */
+const PLACE = 'expense-location', placeOn = () => localStorage.getItem(PLACE) !== 'off';
+let spot = Promise.resolve(null);
+function locate(failed) {
+  // Asked when an expense is started, so the answer is usually there by the time it is saved.
+  spot = !placeOn() || !navigator.geolocation ? Promise.resolve(null) : new Promise(ok => navigator.geolocation.getCurrentPosition(
+    p => ok({ lat: p.coords.latitude, lng: p.coords.longitude }), e => { ok(null); failed?.(e); }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 60000 }));
+}
+
 async function save(button) {
   button.disabled = true;
-  const now = new Date(), { photo, photoEdit, receipt, ...fields } = draft;
+  const where = spot, now = new Date(), { photo, photoEdit, receipt, ...fields } = draft;
   for (const f of ['payment']) { fields[f] = spelled(f, fields[f]); remember(f, fields[f]); }
   fields.paidBy = spelled('paidBy', fields.paidBy);
   const id = crypto.randomUUID();
@@ -805,6 +818,7 @@ async function save(button) {
     button.disabled = false;
     return toast('Could not save on this device. Check that it has free space.');
   }
+  where.then(p => { if (p) { setPlace(id, p); runSync(); } });
   // The new expense must be in sight.
   if (sectionNow() && !same(sectionNow(), fields.category)) section = sections().find(c => c && same(c, fields.category)) || '';
   draft = null;
@@ -872,9 +886,10 @@ function snap() {
 // ---------- Events ----------
 
 const actions = {
-  start() { draft = {}; go('#/add/0'); },
+  start() { locate(); draft = {}; go('#/add/0'); },
   receipt() {
     if (!connection()) return toast('Connect Google Sheets in Settings first. It is needed to read receipts.');
+    locate();
     draft = { receipt: { stage: 'pick' } };
     go('#/receipt');
   },
@@ -957,6 +972,11 @@ const actions = {
     const { kind, value } = b.dataset;
     theme.set(kind, value);
     view.querySelectorAll(`[data-act=look][data-kind=${kind}]`).forEach(x => x.setAttribute('aria-pressed', x === b));
+  },
+  location(b) {
+    localStorage.setItem(PLACE, b.dataset.value);
+    view.querySelectorAll('[data-act=location]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    locate(e => { if (e.code === 1) toast('Location is blocked. Allow it for this app in the settings of your phone or browser.'); });
   },
   'menu-close'() { setMenu(false); },
   'tx-shift'(b) { filter.date = shift(filter.kind, filter.date, Number(b.dataset.n)); render(); },

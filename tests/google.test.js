@@ -18,7 +18,7 @@ test('adds once, lists, and returns the picture', () => {
   assert.equal(send(g, { action: 'add', expense, photo }).photoUrl, first.photoUrl);
   assert.equal(g.state.rows.length, 2);
   assert.equal(g.state.files.size, 1);
-  assert.deepEqual(send(g, { action: 'list' }).rows, [{ ...expense, time: '2:05 pm', photoUrl: first.photoUrl, paidBy: '', settledDate: '', settledTime: '', proofUrl: '', logged: '' }]);
+  assert.deepEqual(send(g, { action: 'list' }).rows, [{ ...expense, time: '2:05 pm', photoUrl: first.photoUrl, paidBy: '', settledDate: '', settledTime: '', proofUrl: '', logged: '', location: '' }]);
   assert.equal(send(g, { action: 'photo', id: 'a1' }).photo, photo);
 });
 test('rejects an incomplete expense', () => {
@@ -71,5 +71,23 @@ test('a sheet from an earlier version gets the new columns once, and own notes o
   g.state.rows.push(['Date', 'Time', 'Expense', 'Amount', 'Category', 'Paid with', 'Photo', 'ID', 'My notes'], ['2026-12-28', '14:05', 'Lunch', 5, 'Food', 'Cash', '', 'x1', 'hello']);
   const row = send(g, { action: 'list' }).rows[0]; send(g, { action: 'list' });
   assert.deepEqual([row.id, row.name, row.paidBy], ['x1', 'Lunch', '']);
-  assert.deepEqual(g.state.rows[0].slice(7), ['ID', 'Paid by', 'Settled date', 'Settled time', 'Proof', 'Salary Strat', 'My notes']); assert.equal(g.state.rows[1][13], 'hello');
+  assert.deepEqual(g.state.rows[0].slice(7), ['ID', 'Paid by', 'Settled date', 'Settled time', 'Proof', 'Salary Strat', 'Location', 'My notes']); assert.equal(g.state.rows[1][14], 'hello');
+});
+test('writes where an expense was added, once, and keeps it when the expense is edited', () => {
+  const g = fakeGoogle(), get = id => send(g, { action: 'list' }).rows.find(r => r.id === id).location, place = { lat: 14.5995, lng: 120.9842 };
+  g.state.maps = () => ({ results: [{ types: ['plus_code'], formatted_address: 'HXXM+QM' }, { types: ['street_address'], formatted_address: '1 Rizal Ave, Manila' }] });
+  send(g, { action: 'add', expense }); send(g, { action: 'add', expense: { ...expense, id: 'b' } });
+  assert.equal(send(g, { action: 'place', id: 'a1', place }).location, '1 Rizal Ave, Manila');
+  assert.match(g.state.link, /query=14\.5995,120\.9842$/); assert.equal(get('b'), '');
+  g.state.maps = () => { throw new Error('Used up'); };
+  assert.equal(send(g, { action: 'place', id: 'a1', place: { lat: 1, lng: 2 } }).location, '1 Rizal Ave, Manila');
+  send(g, { action: 'update', expense: { ...expense, name: 'Lunch' } }); assert.equal(get('a1'), '1 Rizal Ave, Manila');
+  assert.equal(send(g, { action: 'place', id: 'b', place }).location, '14.599500, 120.984200');
+  assert.equal(send(g, { action: 'place', id: 'gone', place }).missing, true); assert.equal(send(g, { action: 'place', id: 'b', place: {} }).ok, false);
+});
+test('the sheet of the version before gets only the Location column', () => {
+  const g = fakeGoogle(); send(g, { action: 'add', expense });
+  g.state.rows.forEach((r, i) => { r.length = 13; r.push(i ? 'hello' : 'My notes'); });
+  send(g, { action: 'list' }); send(g, { action: 'list' });
+  assert.deepEqual(g.state.rows[0].slice(11), ['Proof', 'Salary Strat', 'Location', 'My notes']); assert.equal(g.state.rows[1][14], 'hello');
 });

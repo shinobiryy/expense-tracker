@@ -22,10 +22,10 @@ const GEMINI_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite']; // The seco
 
 const TAB = 'Expenses';
 const PHOTO_FOLDER = 'Expense Tracker Photos';
-const VERSION = 6;
-const HEADERS = ['Date', 'Time', 'Expense', 'Amount', 'Category', 'Paid with', 'Photo', 'ID', 'Paid by', 'Settled date', 'Settled time', 'Proof', 'Salary Strat'];
-const PHOTO = 7, ID = 8, PAID_BY = 9, PROOF = 12, LOGGED = 13; // Column numbers.
-const FORMATS = ['yyyy-mm-dd', 'h:mm am/pm', 'General', '#,##0.00', 'General', 'General', 'General', 'General', 'General', 'yyyy-mm-dd', 'h:mm am/pm', 'General', 'General'];
+const VERSION = 7;
+const HEADERS = ['Date', 'Time', 'Expense', 'Amount', 'Category', 'Paid with', 'Photo', 'ID', 'Paid by', 'Settled date', 'Settled time', 'Proof', 'Salary Strat', 'Location'];
+const PHOTO = 7, ID = 8, PAID_BY = 9, PROOF = 12, LOGGED = 13, LOCATION = 14; // Column numbers.
+const FORMATS = ['yyyy-mm-dd', 'h:mm am/pm', 'General', '#,##0.00', 'General', 'General', 'General', 'General', 'General', 'yyyy-mm-dd', 'h:mm am/pm', 'General', 'General', 'General'];
 
 function doGet() {
   return reply_({ ok: true, message: 'The Expense Tracker bridge is running.' });
@@ -43,6 +43,7 @@ function doPost(e) {
     if (req.action === 'add') return reply_(add_(req.expense, req.photo, req.proof));
     if (req.action === 'update') return reply_(update_(req.expense, req.photo, req.proof));
     if (req.action === 'delete') return reply_(delete_(req.id));
+    if (req.action === 'place') return reply_(place_(req.id, req.place));
     if (req.action === 'lists') return reply_({ ok: true, lists: saveLists_(req.lists) });
     if (req.action === 'photo') return reply_({ ok: true, photo: photo_(req.id, req.which) });
     if (req.action === 'receipt') return reply_({ ok: true, receipt: receipt_(req) });
@@ -57,10 +58,10 @@ function reply_(data) {
   return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);
 }
 
-/** How many of the columns a sheet from an earlier version already has: 8, 12 or all. */
+/** How many of the columns a sheet from an earlier version already has: 8, 12, 13 or all. */
 function columns_(sheet) {
   const has = function (n) { return sheet.getMaxColumns() >= n && sheet.getRange(1, n, 1, 1).getDisplayValues()[0][0] === HEADERS[n - 1]; };
-  return has(LOGGED) ? LOGGED : has(PAID_BY) ? PROOF : ID;
+  return has(LOCATION) ? LOCATION : has(LOGGED) ? LOGGED : has(PAID_BY) ? PROOF : ID;
 }
 
 /** Adds the newer columns, without touching anything you keep to the right. */
@@ -110,7 +111,7 @@ function list_() {
     // Rows typed or copied by hand have no ID of their own yet.
     const own = s[7] && !seen[s[7]];
     seen[s[7]] = true;
-    return { id: own ? s[7] : 'row-' + (i + 2), date: s[0], time: s[1], name: s[2], amount: v[3], category: s[4], payment: s[5], photoUrl: s[6], paidBy: s[8], settledDate: s[9], settledTime: s[10], proofUrl: s[11], logged: s[12] };
+    return { id: own ? s[7] : 'row-' + (i + 2), date: s[0], time: s[1], name: s[2], amount: v[3], category: s[4], payment: s[5], photoUrl: s[6], paidBy: s[8], settledDate: s[9], settledTime: s[10], proofUrl: s[11], logged: s[12], location: s[13] };
   }).filter(function (r) { return r.name || r.amount; });
 }
 
@@ -224,6 +225,33 @@ function delete_(id) {
     }
     return { ok: true };
   });
+}
+
+/** Writes where an expense was added: the address, linked to the exact spot on the map. What is already there stays. */
+function place_(id, place) {
+  const lat = Number(place && place.lat), lng = Number(place && place.lng);
+  if (!place || !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) throw new Error('The location is not valid.');
+  if (!rowOf_(id)) return { ok: true, missing: true };
+  const address = address_(lat, lng);
+  return locked_(function () {
+    const row = rowOf_(id);
+    if (!row) return { ok: true, missing: true };
+    const cell = sheet_().getRange(row, LOCATION, 1, 1), old = cell.getDisplayValues()[0][0];
+    if (old) return { ok: true, location: old };
+    cell.setRichTextValue(SpreadsheetApp.newRichTextValue().setText(address).setLinkUrl('https://www.google.com/maps/search/?api=1&query=' + lat + ',' + lng).build());
+    return { ok: true, location: address };
+  });
+}
+
+/** The address from Google Maps, free within a script. The coordinates when there is none. */
+function address_(lat, lng) {
+  try {
+    const found = (Maps.newGeocoder().setLanguage('en').reverseGeocode(lat, lng).results || []).filter(function (r) { return (r.types || []).indexOf('plus_code') < 0; });
+    if (found.length) return found[0].formatted_address;
+  } catch (err) {
+    console.warn('No address found: ' + err);
+  }
+  return lat.toFixed(6) + ', ' + lng.toFixed(6);
 }
 
 /** Your own changes to the categories and modes of payment, shared by all your devices. */

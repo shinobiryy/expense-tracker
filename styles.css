@@ -176,7 +176,7 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 
 /* Settings: light or dark, and the color */
 .settings > * + * { margin-top: 20px; }
-.look h2 + .segments { margin-top: 14px; }
+.look h2 + .segments, .look p + .segments { margin-top: 14px; }
 .look h3 { margin: 22px 0 10px; font-size: 15px; font-weight: 600; }
 .look .segments button { min-height: 44px; }
 .swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 12px; }
