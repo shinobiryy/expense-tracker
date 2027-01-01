@@ -1,1 +1,1 @@
-{ "name": "expense-tracker", "private": true, "type": "module", "scripts": { "test": "node --test" } }
+{ "name": "expense-tracker", "private": true, "type": "module", "scripts": { "test": "node --test", "stamp": "node tools/stamp.mjs" } }

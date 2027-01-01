@@ -6,6 +6,7 @@ import {
   chatFacts, noSpendPlan, counted, fromChat, isSplit, shareOf, splitOf, splitText,
 } from './logic.js';
 import { roll } from './roll.js';
+import { checkNow, watchUpdates } from './update.js';
 import { icon, iconFor } from './icons.js';
 import { dashboard, listen, place } from './dashboard.js';
 
@@ -436,6 +437,8 @@ function guide() {
   return `<div class="top"><button class="round" data-act="leave" aria-label="Back">${icon('left')}</button></div><div class="settings">${connection() ? update : first}</div>`;
 }
 
+const updateCard = () => '<section class="card form"><h2>App updates</h2><div class="buttons"><button class="soft" data-act="check-update">Check for updates</button></div></section>';
+
 function settings(link) {
   const c = connection(), from = link && readConnectLink(link);
   if (c && !from) return `<header class="page-head">${menuButton}<h1>Settings</h1></header>${syncNote()}
@@ -443,13 +446,13 @@ function settings(link) {
     <section class="card form"><h2>Google Sheets</h2><p class="muted" data-sync></p>
     <div class="buttons"><button class="soft" data-act="sync">Sync now</button><button class="soft" data-act="copy">Copy code for another device</button></div>
     <p class="muted small">Paste the code in Settings on the other device. It contains your passcode, so send it only to yourself.</p>
-    ${leaving ? `<p>Disconnect this device?${waitingNow() ? ` ${waitingNow()} not sent yet will stay on this device.` : ''} You need the link and passcode to connect again.</p><div class="buttons"><button class="soft danger" data-act="disconnect-now">Disconnect</button><button class="soft" data-act="stay">Cancel</button></div>` : '<button class="plain" data-act="disconnect">Disconnect this device</button>'}</section></div>`;
+    ${leaving ? `<p>Disconnect this device?${waitingNow() ? ` ${waitingNow()} not sent yet will stay on this device.` : ''} You need the link and passcode to connect again.</p><div class="buttons"><button class="soft danger" data-act="disconnect-now">Disconnect</button><button class="soft" data-act="stay">Cancel</button></div>` : '<button class="plain" data-act="disconnect">Disconnect this device</button>'}</section>${updateCard()}</div>`;
   return `<header class="page-head">${menuButton}<h1>${from ? 'Connect Google Sheets' : 'Settings'}</h1></header>
     <div class="settings"><form class="card form" data-form="connect">${from ? '' : '<h2>Connect Google Sheets</h2>'}<p>${from ? 'Connect this device to your sheet? Continue only if this link is your own.' : 'Do the one-time setup in your sheet first, then enter the two things from it here.'}</p>
     <label>Web app link, or the code copied from your other device<input name="url" value="${esc(from?.url)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
     <label>Passcode<input name="passcode" type="password" value="${esc(from?.passcode)}" autocomplete="off"></label>
     <p class="error" role="alert"></p><button class="main">Connect</button>
-    ${from ? '' : '<p><a href="#/guide">How to set up the sheet</a></p>'}</form>${from ? '' : categoryCard() + mainCard() + placeCard() + look()}</div>`;
+    ${from ? '' : '<p><a href="#/guide">How to set up the sheet</a></p>'}</form>${from ? '' : categoryCard() + mainCard() + placeCard() + look() + updateCard()}</div>`;
 }
 
 // ---------- Rolling numbers after adding an expense ----------
@@ -1132,6 +1135,7 @@ const actions = {
     const timer = setTimeout(runSync, HOLD);
     toast(`${labelOf(name)} deleted`, () => { clearTimeout(timer); changeList('category', name, true); render(); runSync(); });
   },
+  async 'check-update'(b) { b.disabled = true; const text = await checkNow(); b.disabled = false; if (text) toast(text); },
   leave() { visited ? goBack() : go('#/settings'); },
   section(b) { showSection(b.dataset.name); },
   'main-section'(b) { localStorage.setItem(MAIN, b.dataset.name); section = null; render(); },
@@ -1301,3 +1305,4 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 try { expenses = await db.all(); } catch { toast('This browser is blocking storage, so expenses cannot be saved.'); }
 render();
 runSync();
+watchUpdates(toast);

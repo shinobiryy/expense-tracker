@@ -236,6 +236,11 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 #toast { position: fixed; z-index: 20; left: 50%; bottom: calc(104px + env(safe-area-inset-bottom)); transform: translate(-50%, 10px); max-width: calc(100% - 40px); width: max-content; background: var(--ink); color: var(--bg); font-size: 16px; font-weight: 500; padding: 12px 20px; border-radius: 24px; opacity: 0; pointer-events: none; transition: .25s; }
 #toast.on.undo { pointer-events: auto; }
 #toast button { margin: -6px -6px -6px 18px; padding: 6px; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+/* Under the menu, the forms and the short messages. */
+#update { position: fixed; z-index: 4; left: 50%; bottom: calc(104px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: calc(100% - 40px); width: max-content; display: flex; align-items: center; background: var(--ink); color: var(--bg); font-size: 16px; font-weight: 500; padding: 2px 4px 2px 20px; border-radius: 24px; }
+#update[hidden] { display: none; }
+#update button { min-width: 44px; min-height: 44px; padding: 0 12px; font-weight: 650; white-space: nowrap; }
+#update button:last-child { font-size: 22px; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 
 #camera { position: fixed; inset: 0; z-index: 15; background: #000; color: #fff; display: flex; flex-direction: column; }
@@ -515,7 +520,7 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   .chat { height: min(760px, 100%); min-height: 0; padding-bottom: 0; }
   .say { margin: 0 -28px; padding: 12px 28px 20px; border-radius: 0 0 28px 28px; }
   .pay-bar { bottom: -24px; margin: 0 -28px; padding: 16px 28px 20px; border-radius: 0 0 28px 28px; }
-  #toast { bottom: 32px; }
+  #toast, #update { bottom: 32px; }
 
   .filters { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 20px; }
   .filters .segments button { padding: 0 18px; }
