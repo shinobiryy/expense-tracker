@@ -53,7 +53,11 @@ let section = null, ownBudget = false, renaming = false, leaving = false;
 const MAIN = 'expense-main', mainSection = () => optionsOf('category').find(c => same(c, localStorage.getItem(MAIN))) || '';
 const sections = () => { const first = mainSection(); return [first, ...['', ...optionsOf('category')].filter(c => c !== first)]; };
 const sectionNow = () => { const all = sections(); return all.find(c => section !== null && same(c, section)) ?? all[0]; };
-const go = hash => { history.pushState(null, '', hash); render(); };
+// On an iPhone a swipe from the edge goes back like on a website, and no setting turns that off. Opened from the Home Screen, the app
+// therefore keeps its own list of pages and gives the browser none to go back to.
+const iosApp = navigator.standalone === true, trail = [];
+const go = hash => { if (iosApp) { trail.push(location.hash || '#/'); replace(hash); } else { history.pushState(null, '', hash); render(); } };
+const goBack = () => { if (iosApp) replace(trail.pop() ?? '#/'); else history.back(); };
 const replace = hash => { history.replaceState(null, '', hash); render(); };
 function toast(text, undo) {
   toastBox.textContent = text;
@@ -72,7 +76,7 @@ function toast(text, undo) {
 const OTHER = '\u2026other', ACTS = 156, MANAGE = { payments: 'payment' };
 let menuOpen = false, visited = false;
 // Opened from the Home Screen of an iPhone or iPad.
-document.documentElement.classList.toggle('ios-app', navigator.standalone === true);
+document.documentElement.classList.toggle('ios-app', iosApp);
 const { theme } = window, edges = document.querySelectorAll('meta[name=theme-color]');
 
 
@@ -595,6 +599,23 @@ function setMenu(open) {
   else if (had && !wide.matches) view.focus({ preventScroll: true });
 }
 
+// In a tab of iPhone Safari the page before this one cannot be taken away, so a touch at the very left edge is kept from the browser.
+// The browser then reports no tap either, so a touch that did not move is passed on as one.
+const EDGE = 24;
+let edgeTap = null;
+if (!iosApp && navigator.standalone === false) {
+  document.addEventListener('touchstart', e => {
+    const { clientX: x, clientY: y } = e.touches[0];
+    edgeTap = null;
+    if (e.touches.length > 1 || x > EDGE || !e.cancelable || e.target.closest('input, select, textarea')) return;
+    e.preventDefault();
+    edgeTap = { x, y, target: e.target };
+  }, { passive: false });
+  document.addEventListener('touchmove', e => { if (edgeTap && Math.hypot(e.touches[0].clientX - edgeTap.x, e.touches[0].clientY - edgeTap.y) > 10) edgeTap = null; }, { passive: true });
+  document.addEventListener('touchend', () => { const tap = edgeTap; edgeTap = null; tap?.target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); });
+  document.addEventListener('touchcancel', () => { edgeTap = null; });
+}
+
 // The menu follows the finger. A swipe may start anywhere, because phones use the very edge to go back.
 let swipe = null, openRow = null;
 const slide = (li, x) => { li.querySelector('a').style.transform = x ? `translateX(${-x}px)` : ''; li.querySelector('.acts').style.width = `${x}px`; };
@@ -724,7 +745,7 @@ function answer(value) {
   const [, page, at] = location.hash.split('/'), n = Number(at);
   draft[steps()[n].field] = value;
   // Changed from the overview: straight back to it.
-  if (draft.receipt?.revise) history.back(); else go(`#/${page}/${n + 1}`);
+  if (draft.receipt?.revise) goBack(); else go(`#/${page}/${n + 1}`);
 }
 
 /** Something typed that was deleted from the list before comes back to it. */
@@ -738,7 +759,7 @@ const spelled = (field, value) => optionsOf(field).find(o => o.toLowerCase() ===
 function leaveEditor() {
   const id = draft.editing;
   draft = null;
-  if (visited) history.back(); else replace(`#/t/${encodeURIComponent(id)}`);
+  if (visited) goBack(); else replace(`#/t/${encodeURIComponent(id)}`);
 }
 
 function readEditor(form) {
@@ -1035,7 +1056,7 @@ const actions = {
   },
   'split-count'(b) { draft.parting.mine = !!b.dataset.mine; redrawSplit(`[data-mine="${b.dataset.mine}"]`); },
   'no-split'() { delete draft.parting; answer({ people: 1 }); },
-  'close-chat'() { visited ? history.back() : replace('#/'); },
+  'close-chat'() { visited ? goBack() : replace('#/'); },
   idea(b) { askAI(b.textContent); },
   'chat-drop'(b) { chat[b.dataset.at].cards[b.dataset.n].state = 'dropped'; paintChat(false); },
   async 'chat-save'(b) {
@@ -1073,7 +1094,7 @@ const actions = {
   unzoom() { closeViewer(); },
   retake() { closeViewer(); openCamera(); },
   swap() { closeViewer(); actions.choose(); },
-  back() { history.back(); },
+  back() { goBack(); },
   cancel() { if (draft.editing) return leaveEditor(); draft = null; replace('#/'); },
   edit(b) {
     const { id } = b.closest('[data-id]').dataset;
@@ -1111,11 +1132,11 @@ const actions = {
     const timer = setTimeout(runSync, HOLD);
     toast(`${labelOf(name)} deleted`, () => { clearTimeout(timer); changeList('category', name, true); render(); runSync(); });
   },
-  leave() { visited ? history.back() : go('#/settings'); },
+  leave() { visited ? goBack() : go('#/settings'); },
   section(b) { showSection(b.dataset.name); },
   'main-section'(b) { localStorage.setItem(MAIN, b.dataset.name); section = null; render(); },
   'tx-category'(b) { filter.category = b.dataset.name; render(); },
-  list() { visited ? history.back() : go('#/transactions'); },
+  list() { visited ? goBack() : go('#/transactions'); },
   menu() { setMenu(true); },
   privacy() { privacy.on = !privacy.on; localStorage.setItem('expense-private', privacy.on ? '1' : '0'); rolling = null; render(); },
   // Only the marks change, so a half-typed link on the same page stays.
@@ -1167,6 +1188,8 @@ document.addEventListener('click', e => {
   if (link) { filter.category = link.dataset.cat; filter.date = today; }
   // Links in the menu always start from today, and close it even when that page is already open.
   if (e.target.closest('#nav a')) { filter.date = today; filter.category = ''; if (e.target.closest('#nav a').getAttribute('href') === (location.hash || '#/')) { setMenu(false); render(); } }
+  const inside = iosApp && !e.defaultPrevented && e.target.closest('a[href^="#/"]')?.getAttribute('href');
+  if (inside) { e.preventDefault(); if (inside !== (location.hash || '#/')) go(inside); }
   if (e.target.id === 'tx-date') try { e.target.showPicker(); } catch { /* The phone opens its own picker. */ }
   const b = e.target.closest('[data-act], [data-pick]');
   if (!b) return;
