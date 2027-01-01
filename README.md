@@ -2,11 +2,15 @@
 
 Open it on a phone or PC: https://shinobiryy.github.io/expense-tracker/
 
-Tap **Add expense** and answer one question at a time: what it was, how much, category, how you paid, and an optional picture. The date and time are added for you. Expenses are saved on the device first, then sent to your own Google Sheet, so it also works offline.
+Tap **Add expense** and answer one question at a time: what it was, how much, category, how you paid, who paid, whether it is split with others, and an optional picture. The date and time are added for you. Expenses are saved on the device first, then sent to your own Google Sheet, so it also works offline.
 
 Tap **Add receipt** to take or choose a picture of a receipt instead. The app fills in the name (the item when there is only one, otherwise the store), the total and the date, and suggests the category and mode of payment. You check the answers one by one, choose whether it counts on the day of the receipt or today, and then save it. This needs internet and a one-time setup, see below.
 
 On a phone it opens on what you spent today, this week and this month, with **Add expense** at the bottom. Swipe the colored part to the left to see one category at a time: what you spent on it, what is left of its budget, and only its expenses below. Choose which section comes first in **Settings > Main section**. From the first section, swipe from left to right for transactions by day, week, month or year, and for the settings. On a PC it has an **Overview** of your spending by day, week, month or year: the total compared with the period before, a chart, and the split by category and mode of payment. Click a column to open that day or month. Weeks start on Sunday.
+
+When an expense is split, choose how many people share it, add their names if you want, and choose whether only your share or the full amount counts in your spending and budget. Tap **Skip** when it is not split. You can change this later with **Edit**.
+
+Tap the speech bubble on the home screen, or **Ask AI** in the menu, to ask about your spending or to add an expense by typing, like "lunch 150 GCash". You check what it prepared and tap **Save**. It uses the same free Gemini key as the receipts, see below.
 
 The eye next to **Spent today** hides all amounts on that device. Tap it again to show them.
 
@@ -44,9 +48,9 @@ The script can also write every expense in another spreadsheet of yours, in a ta
 3. Choose **setUpSalaryStrat** and click **Run**. It turns on the nightly check.
 4. Deploy a **New version** as described above.
 
-### Read receipts (optional)
+### Read receipts and Ask AI (optional)
 
-Google Gemini reads the receipts, with a free key of your own. On the free tier, Google may use what you send, so the pictures of your receipts too, to improve its products. When the free limit is used up, reading stops until later.
+Google Gemini reads the receipts and answers in **Ask AI**, with one free key of your own. **Ask AI** sends your question, totals, budgets and latest 300 expenses, without locations or pictures. On the free tier, Google may use what you send, so the pictures of your receipts too, to improve its products. When the free limit is used up, both stop until later. Without billing on the key's project, nothing is charged.
 
 1. Open https://aistudio.google.com/apikey, sign in, and create an API key. Do not turn on billing for its project, so it stays free.
 2. Paste the key in `GEMINI_KEY` near the top of the script, and press **Ctrl+S**.
@@ -62,6 +66,7 @@ On the connected device, open **Settings > Copy code for another device** and se
 ## Good to know
 
 - The **Location** column says where you were when you added an expense: the address, linked to the spot on Google Maps. Your phone asks for permission the first time. If the location is off, blocked or not found, the expense is saved without it. Turn it off in **Settings > Location**. It needs version 7 of the script.
+- The **Split** column holds the full amount, the number of people and the names. **Amount** is what counts: your share, or everything. Splitting and **Ask AI** need version 8 of the script.
 - Expenses go to a tab named **Expenses**. Pictures go to a private Drive folder named **Expense Tracker Photos**.
 - Swipe an expense to the left to edit or delete it, or open it and use the buttons there. You can also change its row in the sheet. Keep the columns in their order.
 - An expense that someone else paid is red until you open it and tap **Mark as settled**. You can set the date and time and add a picture as proof. It counts in your spending from the day of the expense.

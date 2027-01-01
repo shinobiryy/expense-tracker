@@ -3,6 +3,7 @@ import { call, changeList, connection, lists, salary, setConnection, setPlace, s
 import {
   budgetMonth, budgetOf, budgetSpan, budgetTitle, connectCode, labelOf, labels, nameTaken, categoriesOf, chosenBudget, inCategory, isStandard, KINDS, PAYMENTS, PEOPLE, byOther, isOwed, choices, dateOf, dayNote, esc, fromReceipt, groupByDate, newestFirst, parseAmount, period, periodName, peso,
   readConnectLink, search, shift, showDate, showTime, sum, timeOf, toDate, typeAmount, validUrl, money, privacy, weekSpan, within,
+  chatFacts, counted, fromChat, isSplit, shareOf, splitOf, splitText,
 } from './logic.js';
 import { roll } from './roll.js';
 import { icon, iconFor } from './icons.js';
@@ -28,6 +29,7 @@ const STEPS = [
   { field: 'category', ask: 'What category?', type: 'pick', options: () => optionsOf('category'), fixed: true },
   { field: 'payment', ask: 'How did you pay?', type: 'pick', options: () => optionsOf('payment'), hint: 'Type a mode of payment' },
   { field: 'paidBy', ask: 'Who paid?', type: 'pick', options: () => optionsOf('paidBy'), hint: 'Type a name' },
+  { field: 'split', ask: 'Split with others?', type: 'split' },
   { field: 'photo', ask: 'Add a picture?', type: 'photo' },
 ];
 // After a receipt was read: the same questions with the answers filled in, one at a time.
@@ -35,7 +37,7 @@ const CHECK = [
   { field: 'amount', ask: 'Is this the total?', blank: 'How much was it?', type: 'amount' },
   { field: 'name', ask: 'What did you buy?', type: 'text', hint: 'Lunch at Jollibee' },
   { field: 'date', ask: 'Which day should it count on?', type: 'date' },
-  ...STEPS.filter(s => s.type === 'pick'),
+  ...STEPS.filter(s => s.type === 'pick' || s.type === 'split'),
   { type: 'review' },
 ];
 const steps = () => draft?.receipt ? CHECK : STEPS;
@@ -95,10 +97,12 @@ function showSyncStatus() {
   if (quiet) quiet.hidden = text.startsWith('Synced') || text.startsWith('Syncing');
 }
 
+const splitNote = s => `Split by ${s.people}, ${s.mine ? 'my share' : 'full amount'}`;
+
 /** A list of expenses. `dated` shows the day in each row, for lists that are not grouped by day. */
 function rows(list, dated, current) {
   return `<ul class="rows">${list.map(t => `<li data-id="${esc(t.id)}" ${isOwed(t) ? 'class="owed"' : ''}><div class="acts"><button data-act="edit">${icon('edit')}Edit</button><button class="danger" data-act="delete">${icon('trash')}Delete</button></div><a draggable="false" id="t-${esc(t.id)}" href="#/t/${encodeURIComponent(t.id)}" ${t.id === current ? 'aria-current="true"' : ''}><span class="tile">${iconFor(t.category)}</span>
-    <span class="what"><b>${esc(t.name)}</b><small>${esc([labelOf(t.category), t.payment].filter(Boolean).join(' · '))}</small>${byOther(t) ? `<small class="by">${esc(t.paidBy)} paid, ${isOwed(t) ? 'not settled' : 'settled'}</small>` : ''}</span>
+    <span class="what"><b>${esc(t.name)}</b><small>${esc([labelOf(t.category), t.payment].filter(Boolean).join(' · '))}</small>${byOther(t) ? `<small class="by">${esc(t.paidBy)} paid, ${isOwed(t) ? 'not settled' : 'settled'}</small>` : ''}${splitOf(t) ? `<small>${splitNote(splitOf(t))}</small>` : ''}</span>
     <span class="much"><b>${money(t.amount)}</b><small>${t.waiting ? 'Waiting to sync' : dated ? esc([showDate(t.date), showTime(t.time)].filter(Boolean).join(', ')) : showTime(t.time)}</small></span></a></li>`).join('')}</ul>`;
 }
 
@@ -179,7 +183,7 @@ function home() {
   const counted = expenses.filter(t => !held.has(t.id)), all = sections(), current = sectionNow(), at = all.indexOf(current);
   if (wide.matches) return dashboard(inCategory(counted, current), shown, `${syncNote()}${chips(all, current, 'section', 'Overall', 'Section')}${current ? `<section class="card budget-card">${budgetBar(current, counted)}</section>` : ''}`, rows, eyeButton(), current);
   const list = newestFirst(inCategory(expenses, current)), now = list.filter(t => t.date === today), earlier = list.filter(t => t.date !== today).slice(0, 5), on = current ? ` on ${esc(labelOf(current))}` : '';
-  return `<section class="today">${menuButton}${eyeButton()}
+  return `<section class="today">${menuButton}<a class="eye ask" href="#/chat" aria-label="Ask AI" title="Ask AI">${icon('chat')}</a>${eyeButton()}
     <div class="pages"><div class="track" data-at="${at}">${all.map(name => sectionPage(name, counted, name === current)).join('')}</div></div>
     <div class="under"><div class="dots" role="group" aria-label="Section">${all.map(name => `<button data-act="section" data-name="${esc(name)}" aria-label="${esc(labelOf(name) || 'Overall')}" aria-pressed="${name === current}"></button>`).join('')}</div><p class="small sync" data-sync></p></div></section>
     ${syncNote()}
@@ -191,13 +195,14 @@ function step(n) {
   const list = steps(), s = list[n], receipt = draft.receipt, value = s.type === 'amount' ? typeAmount(Number(draft.amount || 0).toFixed(2).replace(/\.00$/, '')).text.replace(/^0$/, '') : draft[s.field] ?? '';
   let body;
   if (s.type === 'date') body = dayChoice();
+  else if (s.type === 'split') body = `<form data-form="split" id="split">${splitChoice()}</form>`;
   else if (s.type === 'review') return review();
   else if (s.type === 'photo') {
     body = `${draft.photo ? `${frame(draft.photo, 'Your picture')}<button class="plain" data-act="no-photo">Remove picture</button>` : ''}
       <div class="picks"><button data-act="camera"><span class="tile">${icon('camera')}</span>${draft.photo ? 'Retake' : 'Use camera'}</button>
       <button data-act="choose"><span class="tile">${icon('image')}</span>Choose picture</button></div>
       <input type="file" accept="image/*" data-file id="choose-file" hidden><input type="file" accept="image/*" capture="environment" data-file id="native-camera" hidden>
-      <dl class="lines"><div><dt>Expense</dt><dd>${esc(draft.name)}</dd></div><div><dt>Amount</dt><dd>${peso(draft.amount)}</dd></div><div><dt>Category</dt><dd>${esc(labelOf(draft.category))}</dd></div><div><dt>Paid with</dt><dd>${esc(draft.payment)}</dd></div><div><dt>Paid by</dt><dd>${esc(draft.paidBy)}</dd></div></dl>
+      <dl class="lines"><div><dt>Expense</dt><dd>${esc(draft.name)}</dd></div><div><dt>Amount</dt><dd>${peso(draft.amount)}</dd></div><div><dt>Category</dt><dd>${esc(labelOf(draft.category))}</dd></div><div><dt>Paid with</dt><dd>${esc(draft.payment)}</dd></div><div><dt>Paid by</dt><dd>${esc(draft.paidBy)}</dd></div>${isSplit(draft.split) ? `<div><dt>Split</dt><dd>${esc(splitSummary(draft))}</dd></div><div><dt>Counts as</dt><dd>${peso(counted(draft.amount, draft.split))}</dd></div>` : ''}</dl>
       <button class="main" data-act="save">${draft.photo ? 'Save expense' : 'Save without a picture'}</button>`;
   } else if (s.type === 'pick') {
     const options = s.options(), typed = value && !options.includes(value);
@@ -215,6 +220,29 @@ function step(n) {
     <div class="bar" role="img" aria-label="Question ${n + 1} of ${list.length}">${list.map((_, i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div>
     <button class="round" data-act="cancel" aria-label="Cancel">${icon('close')}</button></div>
     <h1 id="ask">${s.blank && !value ? s.blank : s.ask}</h1>${receipt && !receipt.typed && ['amount', 'name', 'category', 'payment'].includes(s.field) ? origin(s.field) : ''}${body}</div>`;
+}
+
+const splitSummary = d => isSplit(d.split) ? `${d.split.people} people, ${peso(shareOf(d.amount, d.split.people))} each` : 'Not split';
+
+/** People an expense was shared with or paid by before, to tap instead of type. */
+const friends = () => choices(PEOPLE.slice(1), [], 'x', { added: newestFirst(expenses).flatMap(t => [...(splitOf(t)?.names || []), ...(byOther(t) ? [t.paidBy.trim()] : [])]), removed: ['me'] }).slice(0, 8);
+
+/** With how many people, their names if wanted, and what counts. Skipping means that it is not split. */
+function splitChoice() {
+  const p = draft.parting ||= isSplit(draft.split) ? { ...draft.split, names: [...draft.split.names] } : { people: 2, names: [], mine: true };
+  const has = n => p.names.slice(0, p.people - 1).some(x => same(x, n)), step = (n, name, label, off) => `<button type="button" class="round" data-act="people" data-n="${n}" aria-label="${label}" ${off ? 'disabled' : ''}>${name}</button>`;
+  return `<div class="split-card"><div class="between"><span><b>How many people?</b><small>With you</small></span><div class="count">${step(-1, '−', 'Fewer people', p.people <= 2)}<b aria-live="polite">${p.people}</b>${step(1, icon('plus'), 'More people', p.people >= 20)}</div></div></div>
+    <h2>With who? <small>Optional</small></h2><div class="chips wrap">${friends().map(n => `<button type="button" data-act="friend" data-name="${esc(n)}" aria-pressed="${has(n)}">${esc(n)}</button>`).join('')}</div>
+    <div class="names">${Array.from({ length: p.people - 1 }, (_, i) => `<input data-part="${i}" aria-label="Name of person ${i + 2}" placeholder="Person ${i + 2}" value="${esc(p.names[i])}" maxlength="40" autocomplete="off">`).join('')}</div>
+    <h2>What counts in your spending?</h2><div class="segments tall" role="group" aria-label="What counts in your spending">${[[true, 'My share', shareOf(draft.amount, p.people)], [false, 'Full amount', draft.amount]].map(([mine, label, n]) => `<button type="button" data-act="split-count" data-mine="${mine ? 1 : ''}" aria-pressed="${p.mine === mine}"><span>${label}<b>${peso(n)}</b></span></button>`).join('')}</div>
+    <button class="main go-on">Continue</button><button type="button" class="plain wide" data-act="no-split">Skip, not split</button>`;
+}
+
+/** Redraws only the choices, so the page does not move. */
+function redrawSplit(focus) {
+  $('#split').innerHTML = splitChoice();
+  const b = $('#split').querySelector(focus);
+  (b?.disabled ? $('#split').querySelector('[data-act=people]:not(:disabled)') : b)?.focus({ preventScroll: true });
 }
 
 /** Says whether an answer came from the receipt, so the person knows where to look twice. */
@@ -237,13 +265,13 @@ function dayChoice() {
 /** The last step, laid out like a checkout: the total with the receipt, the details, and the button near the thumb. */
 function review() {
   const d = draft, total = peso(d.amount), long = total.length > 11 ? ' long' : '';
-  const names = { amount: ['Amount', 'cash'], name: ['Expense', 'tag'], date: ['Date', 'calendar'], category: ['Category', 'list'], payment: ['Paid with', 'card'], paidBy: ['Paid by', 'person'] };
-  const line = (s, n) => `<button data-act="revise" data-n="${n}">${icon(names[s.field][1])}<span>${names[s.field][0]}</span><b>${esc(s.field === 'amount' ? total : s.field === 'date' ? showDate(d.date, today) : s.field === 'category' ? labelOf(d.category) : d[s.field])}</b>${icon('right')}</button>`;
+  const names = { amount: ['Amount', 'cash'], name: ['Expense', 'tag'], date: ['Date', 'calendar'], category: ['Category', 'list'], payment: ['Paid with', 'card'], paidBy: ['Paid by', 'person'], split: ['Split', 'people'] };
+  const line = (s, n) => `<button data-act="revise" data-n="${n}">${icon(names[s.field][1])}<span>${names[s.field][0]}</span><b>${esc(s.field === 'amount' ? total : s.field === 'date' ? showDate(d.date, today) : s.field === 'category' ? labelOf(d.category) : s.field === 'split' ? splitSummary(d) : d[s.field])}</b>${icon('right')}</button>`;
   return `<div class="panel checkout"><div class="top"><button class="round" data-act="back" aria-label="Back">${icon('left')}</button><h1 id="ask">Review expense</h1><button class="round" data-act="cancel" aria-label="Cancel">${icon('close')}</button></div>
     <section class="bill"><div><small>Total amount</small><p class="bill-total${long}">${total}</p><p class="bill-name">${esc(d.name)}</p></div>
     ${d.photo ? `<button class="receipt-thumb" data-act="zoom" aria-label="View the receipt"><span class="shot"><img src="${esc(d.photo)}" alt="Your receipt"></span><small>${icon('search')}View</small></button>` : ''}</section>
     <h2>Details</h2><div class="review">${CHECK.map((s, n) => s.field ? line(s, n) : '').join('')}</div>
-    <p class="counts">${icon('gauge')}${countNote(d)}.</p>
+    <p class="counts">${icon('gauge')}${isSplit(d.split) ? `${d.split.mine ? 'Your share' : 'The full amount'}, ${peso(counted(d.amount, d.split))}, counts. ` : ''}${countNote(d)}.</p>
     <div class="pay-bar"><p class="${long}"><small>Total</small><b>${total}</b></p><button class="main" data-act="save">Save expense</button></div>${FILES}</div>`;
 }
 
@@ -274,8 +302,10 @@ function transactions(current) {
 function detail(id) {
   const t = expenses.find(t => t.id === id), back = wide.matches ? '' : `<div class="top"><button class="round" data-act="list" aria-label="Back to transactions">${icon('left')}</button></div>`;
   if (!t) return `${back}<p class="blank muted">This expense is no longer in your sheet.</p>`;
+  const split = splitOf(t);
   const lines = [['Date', showDate(t.date, undefined, true)], ['Time', showTime(t.time)], ['Category', labelOf(t.category)], ['Paid with', t.payment], ['Paid by', t.paidBy || 'Me'],
     ...(byOther(t) ? isOwed(t) ? [['Settled', 'Not yet']] : [['Settled date', showDate(t.settledDate, undefined, true)], ['Settled time', showTime(t.settledTime)]] : []),
+    ...(split ? [['Full amount', money(split.total)], ['Split', `${split.people} people, ${money(shareOf(split.total, split.people))} each`], ...(split.names.length ? [['Split with', split.names.join(', ')]] : []), ['Counts as', split.mine ? 'My share' : 'Full amount']] : []),
     ...(t.location ? [['Location', t.location]] : []),
     ['Google Sheets', t.waiting ? 'Waiting to sync' : 'Saved']];
   return `${back}<article class="detail${isOwed(t) ? ' owed' : ''}"><span class="tile large">${iconFor(t.category)}</span><h1>${esc(t.name)}</h1><p class="hero">${money(t.amount)}</p>
@@ -360,6 +390,9 @@ function editor() {
     <form data-form="edit" class="edit"><label class="amount"><span aria-hidden="true">₱</span><input name="amount" aria-label="Amount" value="${esc(d.amount)}" autocomplete="off" inputmode="decimal" data-amount placeholder="0"></label>
     <label>Expense<input name="name" value="${esc(d.name)}" maxlength="120" autocomplete="off"></label>
     ${pick('category', 'Category')}${pick('payment', 'Mode of payment')}${pick('paidBy', 'Who paid')}
+    <label>Split<select name="people">${Array.from({ length: 20 }, (_, i) => `<option value="${i + 1}" ${(d.split?.people || 1) === i + 1 ? 'selected' : ''}>${i ? `${i + 1} people, with me` : 'Not split'}</option>`).join('')}</select></label>
+    <div data-split ${isSplit(d.split) ? '' : 'hidden'}><label>Split with (optional)<input name="names" value="${esc(d.split?.names?.join(', '))}" placeholder="Nicole, Ana" maxlength="400" autocomplete="off"></label>
+    <label>What counts<select name="mine"><option value="1">My share</option><option value="" ${d.split?.mine === false ? 'selected' : ''}>Full amount</option></select></label><p class="muted small">Enter the full amount at the top.</p></div>
     <div class="two"><label>Date<input type="date" name="date" value="${esc(d.date)}"></label><label>Time<input type="time" name="time" value="${esc(d.time)}"></label></div>
     ${pictureField(d)}
     <p class="error" role="alert"></p><button class="main">Save changes</button></form></div>`;
@@ -466,12 +499,12 @@ function render() {
   labels.of = lists().names || {};
   if ((location.hash.slice(1) || '/') !== lastRoute) closeViewer();
   const before = lastRoute, at0 = scroller().scrollTop;
-  const route = location.hash.slice(1) || '/', [, page, arg] = route.split('/'), moved = route !== lastRoute, asking = page === 'add' || page === 'receipt' || page === 'edit' || page === 'settle';
+  const route = location.hash.slice(1) || '/', [, page, arg] = route.split('/'), moved = route !== lastRoute, asking = page === 'chat' || page === 'add' || page === 'receipt' || page === 'edit' || page === 'settle';
   if (page === 'edit' || page === 'settle') {
     const id = decodeURIComponent(arg || ''), t = expenses.find(t => t.id === id);
     if (!t || (page === 'settle' && !byOther(t))) return replace('#/');
     if (draft?.editing !== id || draft.page !== page) draft = page === 'settle' ? { editing: id, page, date: t.settledDate || dateOf(new Date()), time: t.settledDate ? t.settledTime : timeOf(new Date()), hasPhoto: t.hasProof }
-      : { page, paidBy: t.paidBy || 'Me', editing: id, name: t.name, amount: typeAmount(t.amount ? String(t.amount) : '').text, category: t.category, payment: t.payment, date: t.date, time: t.time, hasPhoto: t.hasPhoto };
+      : { page, paidBy: t.paidBy || 'Me', editing: id, name: t.name, split: splitOf(t) || { people: 1, names: [], mine: true }, amount: typeAmount(t.amount ? String(splitOf(t)?.total ?? t.amount) : '').text, category: t.category, payment: t.payment, date: t.date, time: t.time, hasPhoto: t.hasPhoto };
     renderId++;
     stopCamera();
     sheet.innerHTML = page === 'settle' ? settleForm(t) : editor();
@@ -492,6 +525,11 @@ function render() {
     sheet.innerHTML = checking ? step(n) : receiptPage();
     fitAmount();
     if (draft.receipt.stage === 'reading') playLoading();
+  } else if (page === 'chat') {
+    renderId++;
+    stopCamera();
+    draft = null;
+    if (moved) { sheet.innerHTML = chatPage(); paintChat(); }
   } else if (asking) {
     const n = Number(arg);
     if (!draft || draft.receipt || !STEPS[n]) return replace('#/');
@@ -521,11 +559,11 @@ function render() {
   setMenu(moved || asking ? false : menuOpen);
   colorEdge();
   showSyncStatus();
-  if (moved && before !== null && !/^\/(add|receipt|edit|settle)/.test(before)) places.set(before, at0);
+  if (moved && before !== null && !/^\/(add|receipt|edit|settle|chat)/.test(before)) places.set(before, at0);
   if (moved) {
     const beside = wide.matches && page === 't' && /^\/(t\/|transactions)/.test(lastRoute || '');
-    if (asking) { sheet.scrollTop = 0; (sheet.querySelector('[autofocus]') || sheet).focus(); }
-    else if (!beside) { if (!/^\/(add|receipt|edit|settle)/.test(lastRoute || '')) scroller().scrollTop = /^\/t\//.test(before) ? places.get(route) || 0 : 0; if (!view.contains(document.activeElement)) view.focus({ preventScroll: true }); }
+    if (asking) { sheet.scrollTop = page === 'chat' && chat.length ? sheet.scrollHeight : 0; (sheet.querySelector('[autofocus]') || sheet).focus(); }
+    else if (!beside) { if (!/^\/(add|receipt|edit|settle|chat)/.test(lastRoute || '')) scroller().scrollTop = /^\/t\//.test(before) ? places.get(route) || 0 : 0; if (!view.contains(document.activeElement)) view.focus({ preventScroll: true }); }
   }
   if (moved && lastRoute !== null) visited = true;
   lastRoute = route;
@@ -704,6 +742,10 @@ function leaveEditor() {
 
 function readEditor(form) {
   for (const f of ['amount', 'name', 'date', 'time']) if (form[f]) draft[f] = form[f].value;
+  if (form.people) {
+    draft.split = { people: Number(form.people.value), names: form.names.value.split(','), mine: !!form.mine.value };
+    form.querySelector('[data-split]').hidden = !isSplit(draft.split);
+  }
   for (const f of ['category', 'payment', 'paidBy']) {
     if (!form[f]) continue;
     const other = form[`${f}Other`], typing = form[f].value === OTHER;
@@ -714,7 +756,7 @@ function readEditor(form) {
 
 async function saveEdit(form) {
   readEditor(form);
-  const { editing: id, page, photo, photoEdit, amount, hasPhoto, ...rest } = draft, error = form.querySelector('.error'), value = parseAmount(amount);
+  const { editing: id, page, photo, photoEdit, amount, hasPhoto, split, ...rest } = draft, error = form.querySelector('.error'), value = parseAmount(amount);
   rest.name = rest.name.trim();
   const problem = !value ? ['amount', 'Enter an amount, like 150 or 99.50.'] : !rest.name ? ['name', 'Type what the expense was.'] : !/^\d{4}-\d\d-\d\d$/.test(rest.date) ? ['date', 'Choose a date.']
     : ['category', 'payment', 'paidBy'].map(f => form[f].value === OTHER && !rest[f] && [`${f}Other`, { category: 'Type the category.', payment: 'Type the mode of payment.', paidBy: 'Type who paid.' }[f]]).find(Boolean);
@@ -726,7 +768,7 @@ async function saveEdit(form) {
   // Paid by me after all: there is nothing to settle.
   if (!byOther(rest)) Object.assign(rest, { settledDate: '', settledTime: '', ...(now.hasProof && { hasProof: false, proofEdit: 'removed' }) });
   try {
-    await db.update({ ...now, ...rest, amount: value, hasPhoto: photoEdit ? photoEdit === 'new' : now.hasPhoto, ...(photoEdit && { photoEdit }), rev: crypto.randomUUID(), waiting: now.waiting || 'edit' }, photo);
+    await db.update({ ...now, ...rest, amount: counted(value, split), split: splitText(value, split), hasPhoto: photoEdit ? photoEdit === 'new' : now.hasPhoto, ...(photoEdit && { photoEdit }), rev: crypto.randomUUID(), waiting: now.waiting || 'edit' }, photo);
   } catch { return toast('Could not save on this device. Check that it has free space.'); }
   toast('Changes saved');
   await refresh();
@@ -804,21 +846,28 @@ function locate(failed) {
     p => ok({ lat: p.coords.latitude, lng: p.coords.longitude }), e => { ok(null); failed?.(e); }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 60000 }));
 }
 
-async function save(button) {
-  button.disabled = true;
-  const where = spot, now = new Date(), { photo, photoEdit, receipt, ...fields } = draft;
+/** Keeps a new expense on this device. `amount` is the total, before a split. */
+async function store({ amount, split, ...fields }, photo) {
+  const where = spot, now = new Date();
   for (const f of ['payment']) { fields[f] = spelled(f, fields[f]); remember(f, fields[f]); }
   fields.paidBy = spelled('paidBy', fields.paidBy);
   const id = crypto.randomUUID();
   held.add(id);
   try {
-    await db.add({ id, date: dateOf(now), time: timeOf(now), ...fields, hasPhoto: !!photo, waiting: true, order: now.getTime() }, photo);
+    await db.add({ id, date: dateOf(now), time: timeOf(now), ...fields, amount: counted(amount, split), split: splitText(amount, split), hasPhoto: !!photo, waiting: true, order: now.getTime() }, photo);
   } catch {
     held.delete(id);
-    button.disabled = false;
-    return toast('Could not save on this device. Check that it has free space.');
+    toast('Could not save on this device. Check that it has free space.');
+    return false;
   }
   where.then(p => { if (p) { setPlace(id, p); runSync(); } });
+  return true;
+}
+
+async function save(button) {
+  button.disabled = true;
+  const { photo, photoEdit, receipt, parting, ...fields } = draft;
+  if (!await store(fields, photo)) { button.disabled = false; return; }
   // The new expense must be in sight.
   if (sectionNow() && !same(sectionNow(), fields.category)) section = sections().find(c => c && same(c, fields.category)) || '';
   draft = null;
@@ -828,6 +877,62 @@ async function save(button) {
   navigator.storage?.persist?.();
   await refresh();
   runSync();
+}
+
+// ---------- Assistant ----------
+
+// Kept only while the app is open. Each answer may hold expenses to confirm.
+const chat = [];
+let thinking = false;
+const IDEAS = ['How much did I spend this week?', 'Where does most of my money go?', 'How much budget is left?', 'Add lunch 150, GCash'];
+
+function chatPage() {
+  return `<div class="panel chat"><div class="top"><button class="round" data-act="close-chat" aria-label="Back">${icon('left')}</button><h1 id="ask">Ask AI</h1><span class="round ghost"></span></div>
+    <div class="talk" role="log"></div>
+    <form data-form="chat" class="say"><input name="v" aria-label="Message" placeholder="Ask, or add an expense" maxlength="500" autocomplete="off" enterkeyhint="send" ${wide.matches ? 'autofocus' : ''}><button class="main" aria-label="Send">${icon('send')}</button></form></div>`;
+}
+
+function chatCard(x, at, n) {
+  const line = (k, v) => `<div><dt>${k}</dt><dd>${esc(v || 'Not set')}</dd></div>`;
+  return `<div class="draft-card"><div class="between"><b>${esc(x.name)}</b><b>${peso(x.amount)}</b></div>
+    <dl class="lines">${line('Date', showDate(x.date, today))}${line('Category', labelOf(x.category))}${line('Paid with', x.payment)}${line('Paid by', x.paidBy)}${isSplit(x.split) ? line('Split', `${splitSummary(x)}${x.split.names.length ? `, with ${x.split.names.join(', ')}` : ''}`) + line('Counts as', peso(counted(x.amount, x.split))) : ''}</dl>
+    ${x.state ? `<p class="muted small">${x.state === 'saved' ? 'Saved' : 'Not added'}</p>` : `<div class="two"><button class="soft" data-act="chat-drop" data-at="${at}" data-n="${n}">Don’t add</button><button class="main" data-act="chat-save" data-at="${at}" data-n="${n}">Save</button></div>`}</div>`;
+}
+
+function paintChat() {
+  const box = sheet.querySelector('.talk');
+  if (!box) return;
+  box.innerHTML = !connection() ? '<p class="bubble">Connect Google Sheets in <a href="#/settings">Settings</a> first. The assistant works through your own sheet.</p>'
+    : `${chat.length ? '' : `<p class="lead muted">Ask about your spending, or tell me what to add.</p><div class="ideas">${IDEAS.map(t => `<button data-act="idea">${t}</button>`).join('')}</div><p class="muted small">Your question and your expenses are sent to Google Gemini. On its free plan, Google may use them to improve its products. Answers can be wrong.</p>`}
+      ${chat.map((m, at) => `<div class="bubble ${m.role}${m.bad ? ' bad' : ''}">${esc(m.text)}${m.old ? ' <a href="#/guide">See how</a>' : ''}</div>${(m.cards || []).map((x, n) => chatCard(x, at, n)).join('')}`).join('')}
+      ${thinking ? '<div class="bubble assistant wait" role="status" aria-label="Thinking"><i></i><i></i><i></i></div>' : ''}`;
+  sheet.querySelector('.say .main').disabled = thinking || !connection();
+  if (chat.length) sheet.scrollTop = box.scrollTop = 1e6;
+}
+
+/** The budgets in words, for the assistant. */
+const budgetFacts = () => optionsOf('category').map(c => {
+  const b = budgetFor(c);
+  return b && !b.stale && `${labelOf(c)}: ${b.amount.toFixed(2)} for ${budgetSpan(today)}, spent ${b.spent.toFixed(2)}, left ${b.monthLeft.toFixed(2)}${b.byDay ? `, left for today ${b.left.toFixed(2)}` : ''}, ${b.days} days left with today`;
+}).filter(Boolean);
+
+async function askAI(text) {
+  if (thinking || !text || !connection()) return;
+  chat.push({ role: 'person', text });
+  thinking = true; paintChat();
+  // Errors are not part of the conversation. What happened to a prepared expense is, so that it is not prepared twice.
+  const messages = chat.filter(m => !m.bad).slice(-12).map(m => ({ role: m.role, text: m.text + (m.cards || []).map(x => ` [Prepared: ${x.name} ${x.amount}, ${x.state === 'saved' ? 'saved by the person' : x.state ? 'declined by the person' : 'not confirmed yet'}]`).join('') }));
+  try {
+    const payments = optionsOf('payment'), categories = optionsOf('category'), now = new Date();
+    const { answer: a } = await call('chat', { messages, facts: chatFacts(expenses, now, budgetFacts()), categories: categories.map(labelOf), payments });
+    const cards = (Array.isArray(a?.expenses) ? a.expenses : []).slice(0, 8).map(x => fromChat(x, now, payments, categories)).filter(Boolean);
+    const reply = String(a?.reply || '').trim() || (cards.length ? 'Check this, then tap Save.' : '');
+    if (!reply) throw new Error('There was no answer. Try again.');
+    chat.push({ role: 'assistant', text: reply, cards });
+  } catch (e) {
+    chat.push({ role: 'assistant', bad: true, old: !!e.outdated, text: e.outdated ? 'Update the script in your sheet first.' : e.message });
+  }
+  thinking = false; paintChat();
 }
 
 // ---------- Pictures ----------
@@ -896,6 +1001,29 @@ const actions = {
   'read-again': () => readReceipt(),
   'type-receipt'() { Object.assign(draft, { paidBy: 'Me', receipt: { stage: 'check', typed: true, unsure: [], date: '', time: '' } }); render(); },
   keep() { answer(draft[steps()[Number(location.hash.split('/')[2])].field]); },
+  people(b) { const p = draft.parting; p.people = Math.max(2, Math.min(20, p.people + Number(b.dataset.n))); redrawSplit(`[data-act=people][data-n="${b.dataset.n}"]`); },
+  friend(b) {
+    const p = draft.parting, { name } = b.dataset, names = Array.from({ length: p.people - 1 }, (_, i) => p.names[i] || ''), at = names.findIndex(n => same(n, name)), free = names.findIndex(n => !n.trim());
+    if (at >= 0) names[at] = '';
+    else if (free >= 0) names[free] = name;
+    else if (p.people < 20) { names.push(name); p.people++; }
+    p.names = names;
+    redrawSplit(`[data-name="${CSS.escape(name)}"]`);
+  },
+  'split-count'(b) { draft.parting.mine = !!b.dataset.mine; redrawSplit(`[data-mine="${b.dataset.mine}"]`); },
+  'no-split'() { delete draft.parting; answer({ people: 1 }); },
+  'close-chat'() { visited ? history.back() : replace('#/'); },
+  idea(b) { askAI(b.textContent); },
+  'chat-drop'(b) { chat[b.dataset.at].cards[b.dataset.n].state = 'dropped'; paintChat(); },
+  async 'chat-save'(b) {
+    const x = chat[b.dataset.at].cards[b.dataset.n], { state, ...fields } = x;
+    if (state) return;
+    x.state = 'saved';
+    // Where the person is now says nothing about an expense of another day.
+    if (x.date === today) locate(); else spot = Promise.resolve(null);
+    if (await store(fields)) { toast('Expense saved'); await refresh(); runSync(); } else delete x.state;
+    paintChat();
+  },
   'use-day'(b) { chooseDay(b.dataset.day); },
   revise(b) { draft.receipt.revise = true; go(`#/receipt/${b.dataset.n}`); },
   async rotate() {
@@ -1036,6 +1164,10 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => {
   const i = e.target;
+  if (i.dataset.part && draft?.parting) {
+    draft.parting.names[i.dataset.part] = i.value;
+    sheet.querySelectorAll('[data-act=friend]').forEach(b => b.setAttribute('aria-pressed', draft.parting.names.some(n => same(n, b.dataset.name))));
+  }
   if (i.id === 'search') {
     query = i.value; painted = '';
     const id = /^#\/t\/(.+)/.exec(location.hash)?.[1];
@@ -1049,7 +1181,7 @@ document.addEventListener('input', e => {
 });
 // iPhone Safari ignores the no-zoom setting of the page, so the pinch itself is refused.
 document.addEventListener('gesturestart', e => e.preventDefault());
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#viewer')) closeViewer(); else if (stream) stopCamera(); else if (menuOpen) setMenu(false); else if (draft) actions.cancel(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#viewer')) closeViewer(); else if (stream) stopCamera(); else if (menuOpen) setMenu(false); else if (draft) actions.cancel(); else if (location.hash === '#/chat') actions['close-chat'](); } });
 
 document.addEventListener('submit', async e => {
   e.preventDefault();
@@ -1060,6 +1192,12 @@ document.addEventListener('submit', async e => {
     if (/^\d{4}-\d\d-\d\d$/.test(day) && day <= today) return chooseDay(day);
     error.textContent = day > today ? 'Choose today or an earlier day.' : 'Choose a day.';
     return form.v.focus();
+  }
+  if (form.dataset.form === 'chat') { const text = form.v.value.trim(); if (!text || thinking) return; form.v.value = ''; return askAI(text); }
+  if (form.dataset.form === 'split') {
+    const { people, names, mine } = draft.parting;
+    delete draft.parting;
+    return answer({ people, mine, names: Array.from({ length: people - 1 }, (_, i) => (names[i] || '').trim()).filter(Boolean) });
   }
   if (form.dataset.form === 'settle') return saveSettlement(form);
   if (form.dataset.form === 'budget') {

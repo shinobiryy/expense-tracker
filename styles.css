@@ -71,7 +71,8 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .pages { flex: 1; display: flex; flex-direction: column; margin: clamp(4px, 3dvh, 28px) -22px 0; overflow: hidden; overflow: clip; overflow: clip visible; }
 .track { flex: 1; display: flex; }
 .page { flex: 0 0 100%; min-width: 0; display: flex; flex-direction: column; padding: 0 22px; }
-.page h1 { margin-right: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today .ask { right: 54px; }
+.page h1 { margin-right: 88px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .under { display: flex; align-items: center; justify-content: space-between; min-height: 24px; margin-top: 10px; }
 .dots { display: flex; margin-left: -3px; }
 .dots button { width: 24px; height: 24px; display: grid; place-items: center; }
@@ -265,7 +266,7 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .soft.danger { color: var(--bad); }
 .detail .buttons { justify-content: center; margin-bottom: 24px; }
 
-.edit > label:not(.amount), .two label { display: block; font-size: 14px; font-weight: 500; color: var(--muted); margin-top: 14px; }
+.edit > label:not(.amount), .edit [data-split] label, .two label { display: block; font-size: 14px; font-weight: 500; color: var(--muted); margin-top: 14px; }
 .edit select, .edit label:not(.amount) input:not([type=file]) { margin-top: 5px; }
 .edit > input:not([type=file]) { margin-top: 8px; }
 .edit select { font: inherit; font-size: 17px; width: 100%; min-height: 54px; padding: 10px 16px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 14px; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888890' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 22px; padding-right: 44px; }
@@ -331,6 +332,42 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .day-card .what { display: grid; gap: 2px; min-width: 0; }
 .day-card small { font-size: 14px; }
 .day-card[aria-pressed=true], .day-card[aria-expanded=true] { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* Splitting with others */
+.split-card { padding: 14px 18px; border-radius: 20px; background: var(--card); }
+.split-card small { display: block; }
+.count { display: flex; align-items: center; gap: 6px; }
+.count > b { min-width: 36px; text-align: center; font-size: 24px; font-variant-numeric: tabular-nums; }
+.count .round { font-size: 24px; }
+.count .icon { width: 20px; height: 20px; }
+#split h2 { margin: 24px 4px 10px; font-size: 17px; }
+#split .chips { margin: 0 0 12px; }
+.names { display: grid; gap: 10px; }
+.segments.tall button { min-height: 62px; }
+.segments.tall b { display: block; font-size: 17px; }
+
+/* The assistant */
+.chat { display: flex; flex-direction: column; min-height: 100dvh; padding-bottom: 0; }
+.talk { flex: 1; display: flex; flex-direction: column; gap: 10px; padding-bottom: 16px; }
+.talk .lead { margin: 0 4px 6px; }
+.ideas { display: grid; gap: 10px; margin-bottom: 8px; }
+.ideas button { min-height: 52px; padding: 10px 18px; border-radius: 18px; background: var(--card); text-align: left; font-weight: 500; }
+.bubble { align-self: flex-start; max-width: 86%; padding: 11px 16px; border-radius: 20px; background: var(--card); white-space: pre-line; overflow-wrap: anywhere; }
+.bubble.person { align-self: flex-end; background: var(--btn); color: #fff; }
+.bubble.bad { background: var(--badbg); color: var(--bad); }
+.wait { display: flex; gap: 5px; padding: 18px; }
+.wait i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: wait 1s infinite alternate; }
+.wait i:nth-child(2) { animation-delay: .2s; }
+.wait i:nth-child(3) { animation-delay: .4s; }
+@keyframes wait { from { opacity: .25; } }
+.draft-card { padding: 16px 18px; border-radius: 20px; background: var(--card); }
+.draft-card .between { align-items: baseline; overflow-wrap: anywhere; }
+.draft-card .lines { padding: 0; margin: 8px 0 12px; }
+.draft-card .lines div { padding: 9px 0; }
+.draft-card .main, .draft-card .soft { min-height: 48px; }
+.say { position: sticky; bottom: 0; display: flex; gap: 10px; margin: 0 -18px; padding: 12px 18px calc(14px + env(safe-area-inset-bottom)); background: var(--bg); }
+.say input { flex: 1; min-width: 0; }
+.say .main { flex: none; width: 54px; padding: 0; }
 
 /* The last step of a receipt, like a checkout */
 .checkout { display: flex; flex-direction: column; min-height: 100dvh; padding-bottom: 0; }
@@ -469,6 +506,10 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   #sheet { display: grid; place-items: safe center center; padding: 24px; background: rgb(0 0 0 / .4); }
   .panel { width: 100%; max-width: 520px; min-height: 440px; padding: 20px 28px 28px; border-radius: 28px; background: var(--bg); box-shadow: var(--lift); }
   .checkout { min-height: 0; padding-bottom: 0; }
+  .chat { height: min(760px, calc(100dvh - 48px)); min-height: 0; padding-bottom: 0; }
+  .talk { min-height: 0; overflow: auto; }
+  .talk > * { flex: none; }
+  .say { margin: 0 -28px; padding: 12px 28px 20px; border-radius: 0 0 28px 28px; }
   .pay-bar { bottom: -24px; margin: 0 -28px; padding: 16px 28px 20px; border-radius: 0 0 28px 28px; }
   #toast { bottom: 32px; }
 

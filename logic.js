@@ -144,6 +144,66 @@ export function fromReceipt(r, now, payments, categories = CATEGORIES) {
   return { name, amount, date, time, category, payment, unsure };
 }
 
+// ---------- Splitting ----------
+
+const cleanNames = names => (names || []).map(n => String(n ?? '').replace(/[,\s]+/g, ' ').trim().slice(0, 40)).filter(Boolean);
+export const isSplit = split => split?.people > 1;
+/** What each person pays. */
+export const shareOf = (total, people) => Math.max(1, Math.round(total * 100 / people)) / 100;
+/** What counts in the spending: my share or everything. */
+export const counted = (total, split) => isSplit(split) && split.mine ? shareOf(total, split.people) : total;
+
+/** How a split is kept in the sheet, readable for people too. Empty when it is not split. */
+export const splitText = (total, split) => {
+  if (!isSplit(split)) return '';
+  const names = cleanNames(split.names).slice(0, split.people - 1);
+  return `${peso(total)} split by ${split.people}${names.length ? ` with ${names.join(', ')}` : ''}, counting ${split.mine ? 'my share' : 'the full amount'}`;
+};
+
+/** The split of an expense: { total, people, names, mine }, or null. After the amount was changed by hand in the sheet, the total follows it. */
+export function splitOf(t) {
+  const m = /^₱?([\d,]+(?:\.\d+)?) split by (\d+)(?: with (.+))?, counting (my share|the full amount)$/.exec(t.split || '');
+  if (!m || !(m[2] > 1)) return null;
+  const s = { total: Number(m[1].replace(/,/g, '')), people: Number(m[2]), names: m[3] ? m[3].split(', ') : [], mine: m[4] === 'my share' };
+  if (Math.abs(counted(s.total, s) - t.amount) >= .005) s.total = s.mine ? Math.round(t.amount * s.people * 100) / 100 : t.amount;
+  return s;
+}
+
+// ---------- Assistant ----------
+
+/** An expense the assistant prepared, checked before it is shown. Null when it cannot be used. `amount` is the total before a split. */
+export function fromChat(x, now, payments, categories) {
+  const tidy = s => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 120), today = dateOf(now), name = tidy(x?.name), amount = Math.round(Number(x?.amount) * 100) / 100;
+  if (!name || !(amount > 0 && amount < 1e10)) return null;
+  const real = /^\d{4}-\d\d-\d\d$/.test(x.date) && x.date >= '2000' && dateOf(toDate(x.date)) === x.date && x.date <= today, date = real ? x.date : today;
+  const people = Number(x.split_people), whole = Number.isInteger(people) && people > 1 && people <= 20;
+  return {
+    name, amount, date, time: date === today ? timeOf(now) : '',
+    category: categories.find(c => [c, labelOf(c)].some(n => lower(n) === lower(tidy(x.category)))) || '',
+    payment: payments.find(p => lower(p) === lower(tidy(x.payment))) || '',
+    paidBy: tidy(x.paid_by).slice(0, 60) || 'Me',
+    split: whole ? { people, names: cleanNames(Array.isArray(x.split_names) ? x.split_names : []).slice(0, people - 1), mine: x.count !== 'full' } : { people: 1 },
+  };
+}
+
+/** What the assistant may know: totals worked out here, because a language model adds up badly, and the latest expenses. No locations or pictures. */
+export function chatFacts(list, now, budgets = []) {
+  const today = dateOf(now), flat = s => String(s || '').replace(/[\s|]+/g, ' ').trim(), amount = n => n.toFixed(2);
+  const parts = (items, field) => breakdown(items, field).map(g => `${flat(field === 'category' ? labelOf(g.name) : g.name)} ${amount(g.total)}`).join(', ');
+  const line = (label, items) => `${label}: ${amount(sum(items))} in ${items.length} expenses${items.length ? ` (${parts(items, 'category')}; paid with ${parts(items, 'payment')})` : ''}`;
+  const of = (kind, n) => within(list, period(kind, shift(kind, today, n)));
+  const out = [`Now: ${toDate(today).toLocaleDateString('en-US', { weekday: 'long' })} ${today} ${timeOf(now)}. Weeks start on Sunday. Budget months run from the 14th to the 13th.`, '', 'TOTALS',
+    line('Today', of('day', 0)), line('Yesterday', of('day', -1)), line('This week', of('week', 0)), line('Last week', of('week', -1)), line('This year', of('year', 0)), line('Everything', list)];
+  for (let n = 0; n > -12; n--) { const items = of('month', n); if (items.length || !n) out.push(line(`${periodName('month', shift('month', today, n))}${n ? '' : ' (this month)'}`, items)); }
+  const days = []; for (let n = 0; n > -31; n--) { const items = of('day', n); if (items.length) days.push(`${shift('day', today, n)} ${amount(sum(items))}`); }
+  out.push(`By day, last 31 days: ${days.join(', ') || 'nothing'}`, '', 'BUDGETS', ...(budgets.length ? budgets : ['None']), '');
+  const owed = list.filter(isOwed);
+  out.push(`NOT SETTLED YET (others paid, to be paid back): ${owed.length ? breakdown(owed, 'paidBy').map(g => `${flat(g.name)} ${amount(g.total)}`).join(', ') : 'nothing'}`, '');
+  out.push(`LATEST EXPENSES, newest first, at most 300 of ${list.length}: date time | name | amount that counts | category | paid with | notes`);
+  for (const t of newestFirst(list).slice(0, 300)) out.push([`${t.date} ${t.time || ''}`.trim(), flat(t.name), amount(t.amount), flat(labelOf(t.category)), flat(t.payment), [byOther(t) && `${flat(t.paidBy)} paid, ${isOwed(t) ? 'not settled' : 'settled'}`, splitOf(t) && flat(t.split)].filter(Boolean).join('; ')].join(' | '));
+  return out.join('\n');
+}
+
 /** What choosing this day means for the totals, for a receipt from another day. */
 export function dayNote(date, today) {
   const { start, end } = budgetMonth(today);
@@ -320,5 +380,5 @@ function columnToday({ from, end, budget, other }, col, list, date) {
 
 export const search = (list, q) => {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  return list.filter(t => { const s = `${t.name} ${labelOf(t.category)} ${t.payment} ${byOther(t) ? `${t.paidBy} ${isOwed(t) ? 'unsettled' : 'settled'}` : ''}`.toLowerCase(); return words.every(w => s.includes(w)); });
+  return list.filter(t => { const s = `${t.name} ${labelOf(t.category)} ${t.payment} ${byOther(t) ? `${t.paidBy} ${isOwed(t) ? 'unsettled' : 'settled'}` : ''} ${splitOf(t) ? `split ${splitOf(t).names.join(' ')}` : ''}`.toLowerCase(); return words.every(w => s.includes(w)); });
 };

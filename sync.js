@@ -68,11 +68,11 @@ async function send(t) {
   const { waiting, order, rev, ...expense } = t;
   const photo = t.hasPhoto && (waiting === true || t.photoEdit === 'new') ? await db.getPhoto(t.id) : null;
   const proof = t.hasProof && (waiting === true || t.proofEdit === 'new') ? await db.getPhoto(db.proofOf(t.id)) : null;
-  Object.assign(expense, { paidBy: t.paidBy || 'Me', settledDate: t.settledDate || '', settledTime: t.settledTime || '' });
+  Object.assign(expense, { paidBy: t.paidBy || 'Me', settledDate: t.settledDate || '', settledTime: t.settledTime || '', split: t.split || '' });
   const out = await call(waiting === true ? 'add' : 'update', { expense, photo, proof });
   if (out.missing) return db.remove(t.id);
-  // Scripts before version 3 do not know who paid. Keep that here until the script is updated.
-  const partly = !(out.version >= 3) && byOther(t);
+  // Scripts before version 3 do not know who paid, and before version 8 nothing about a split. Keep that here until the script is updated.
+  const partly = (!(out.version >= 3) && byOther(t)) || (!(out.version >= 8) && !!t.split);
   await db.settle(t, out, partly);
   if (partly) throw older();
 }
