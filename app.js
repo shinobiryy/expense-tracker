@@ -3,7 +3,7 @@ import { call, changeList, connection, lists, salary, setConnection, setPlace, s
 import {
   budgetMonth, budgetOf, budgetSpan, budgetTitle, connectCode, labelOf, labels, nameTaken, categoriesOf, chosenBudget, inCategory, isStandard, KINDS, PAYMENTS, PEOPLE, byOther, isOwed, choices, dateOf, dayNote, esc, fromReceipt, groupByDate, newestFirst, parseAmount, period, periodName, peso,
   readConnectLink, search, shift, showDate, showTime, sum, timeOf, toDate, typeAmount, validUrl, money, privacy, weekSpan, within,
-  chatFacts, counted, fromChat, isSplit, shareOf, splitOf, splitText,
+  chatFacts, noSpendPlan, counted, fromChat, isSplit, shareOf, splitOf, splitText,
 } from './logic.js';
 import { roll } from './roll.js';
 import { icon, iconFor } from './icons.js';
@@ -552,8 +552,9 @@ function render() {
     document.querySelectorAll('#nav a').forEach(a => a.getAttribute('href') === at ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   }
   sheet.hidden = !asking;
-  if (route === '/') holdThenRoll();
   if (!asking) sheet.innerHTML = '';
+  fitChat();
+  if (route === '/') holdThenRoll();
   document.body.classList.toggle('asking', asking);
   document.body.classList.toggle('no-add', page === 'settings' || page === 'connect' || page === 't' || page === 'budget' || page === 'guide' || !!MANAGE[page]);
   setMenu(moved || asking ? false : menuOpen);
@@ -562,7 +563,7 @@ function render() {
   if (moved && before !== null && !/^\/(add|receipt|edit|settle|chat)/.test(before)) places.set(before, at0);
   if (moved) {
     const beside = wide.matches && page === 't' && /^\/(t\/|transactions)/.test(lastRoute || '');
-    if (asking) { sheet.scrollTop = page === 'chat' && chat.length ? sheet.scrollHeight : 0; (sheet.querySelector('[autofocus]') || sheet).focus(); }
+    if (asking) { sheet.scrollTop = 0; (sheet.querySelector('[autofocus]') || sheet).focus(); if (page === 'chat') showLatest(); }
     else if (!beside) { if (!/^\/(add|receipt|edit|settle|chat)/.test(lastRoute || '')) scroller().scrollTop = /^\/t\//.test(before) ? places.get(route) || 0 : 0; if (!view.contains(document.activeElement)) view.focus({ preventScroll: true }); }
   }
   if (moved && lastRoute !== null) visited = true;
@@ -899,21 +900,43 @@ function chatCard(x, at, n) {
     ${x.state ? `<p class="muted small">${x.state === 'saved' ? 'Saved' : 'Not added'}</p>` : `<div class="two"><button class="soft" data-act="chat-drop" data-at="${at}" data-n="${n}">Don’t add</button><button class="main" data-act="chat-save" data-at="${at}" data-n="${n}">Save</button></div>`}</div>`;
 }
 
-function paintChat() {
+/** Shows the newest message. When an answer is taller than the screen, it starts at the question instead of the end. */
+function showLatest() {
+  const box = sheet.querySelector('.talk'), asked = box && [...box.querySelectorAll('.person')].pop();
+  if (asked) box.scrollTop = Math.min(box.scrollHeight - box.clientHeight, box.scrollTop + asked.getBoundingClientRect().top - box.getBoundingClientRect().top - 8);
+}
+
+// The keyboard of a phone covers the page without making it smaller. The chat then takes only the part that can be seen.
+const seen = window.visualViewport;
+let seenHeight = 0;
+function fitChat() {
+  const on = !!seen && !!sheet.querySelector('.chat'), height = on ? seen.height : 0, smaller = height < seenHeight;
+  sheet.classList.toggle('typing', on && window.innerHeight - height > 120);
+  sheet.style.top = on ? `${seen.offsetTop}px` : '';
+  sheet.style.height = on ? `${height}px` : '';
+  seenHeight = height;
+  if (on && smaller) showLatest();
+}
+seen?.addEventListener('resize', fitChat);
+seen?.addEventListener('scroll', fitChat);
+
+function paintChat(latest = true) {
   const box = sheet.querySelector('.talk');
   if (!box) return;
+  const at = box.scrollTop;
   box.innerHTML = !connection() ? '<p class="bubble">Connect Google Sheets in <a href="#/settings">Settings</a> first. The assistant works through your own sheet.</p>'
     : `${chat.length ? '' : `<p class="lead muted">Ask about your spending, or tell me what to add.</p><div class="ideas">${IDEAS.map(t => `<button data-act="idea">${t}</button>`).join('')}</div><p class="muted small">Your question and your expenses are sent to Google Gemini. On its free plan, Google may use them to improve its products. Answers can be wrong.</p>`}
       ${chat.map((m, at) => `<div class="bubble ${m.role}${m.bad ? ' bad' : ''}">${esc(m.text)}${m.old ? ' <a href="#/guide">See how</a>' : ''}</div>${(m.cards || []).map((x, n) => chatCard(x, at, n)).join('')}`).join('')}
       ${thinking ? '<div class="bubble assistant wait" role="status" aria-label="Thinking"><i></i><i></i><i></i></div>' : ''}`;
   sheet.querySelector('.say .main').disabled = thinking || !connection();
-  if (chat.length) sheet.scrollTop = box.scrollTop = 1e6;
+  box.scrollTop = at;
+  if (latest) showLatest();
 }
 
 /** The budgets in words, for the assistant. */
 const budgetFacts = () => optionsOf('category').map(c => {
   const b = budgetFor(c);
-  return b && !b.stale && `${labelOf(c)}: ${b.amount.toFixed(2)} for ${budgetSpan(today)}, spent ${b.spent.toFixed(2)}, left ${b.monthLeft.toFixed(2)}${b.byDay ? `, left for today ${b.left.toFixed(2)}` : ''}, ${b.days} days left with today`;
+  return b && !b.stale && `${labelOf(c)}: ${b.amount.toFixed(2)} for ${budgetSpan(today)}, spent ${b.spent.toFixed(2)}, left ${b.monthLeft.toFixed(2)}${b.byDay ? `, left for today ${b.left.toFixed(2)}` : ''}, ${b.days} days left with today${noSpendPlan(b) && `. No-spend plan: ${noSpendPlan(b)}`}`;
 }).filter(Boolean);
 
 async function askAI(text) {
@@ -1014,7 +1037,7 @@ const actions = {
   'no-split'() { delete draft.parting; answer({ people: 1 }); },
   'close-chat'() { visited ? history.back() : replace('#/'); },
   idea(b) { askAI(b.textContent); },
-  'chat-drop'(b) { chat[b.dataset.at].cards[b.dataset.n].state = 'dropped'; paintChat(); },
+  'chat-drop'(b) { chat[b.dataset.at].cards[b.dataset.n].state = 'dropped'; paintChat(false); },
   async 'chat-save'(b) {
     const x = chat[b.dataset.at].cards[b.dataset.n], { state, ...fields } = x;
     if (state) return;
@@ -1022,7 +1045,7 @@ const actions = {
     // Where the person is now says nothing about an expense of another day.
     if (x.date === today) locate(); else spot = Promise.resolve(null);
     if (await store(fields)) { toast('Expense saved'); await refresh(); runSync(); } else delete x.state;
-    paintChat();
+    paintChat(false);
   },
   'use-day'(b) { chooseDay(b.dataset.day); },
   revise(b) { draft.receipt.revise = true; go(`#/receipt/${b.dataset.n}`); },

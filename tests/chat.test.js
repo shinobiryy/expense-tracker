@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeGoogle } from './fake-google.js';
-import { chatFacts, fromChat } from '../logic.js';
+import { chatFacts, fromChat, noSpendPlan } from '../logic.js';
 
 const now = new Date(2026, 11, 29, 15, 30), pay = ['GCash', 'Cash'], cats = ['Food', 'Bills'];
 const x = { name: ' Lunch ', amount: 150, category: 'food', payment: 'gcash', date: '2026-12-29', paid_by: 'Me', split_people: 1, split_names: [], count: 'share' };
@@ -20,6 +20,12 @@ test('the facts hold correct totals, and no location', () => {
   const f = chatFacts([{ ...t, name: 'A', amount: 100.1, date: '2026-12-29', location: 'Secret street' }, { ...t, name: 'B | C\nD', amount: 200.2, date: '2026-12-28', paidBy: 'Nicole' }, { ...t, name: 'E', amount: 50, date: '2026-11-30' }], now, ['Food: 1']);
   assert.match(f, /Today: 100\.10 in 1/); assert.match(f, /This week: 300\.30 in 2/); assert.match(f, /December 2026 \(this month\): 300\.30/); assert.match(f, /November 2026: 50\.00/);
   assert.match(f, /Nicole 200\.20/); assert.match(f, /\| B C D \|/); assert.doesNotMatch(f, /Secret/);
+});
+test('the no-spend plan shares what is left over the days that remain', () => {
+  const plan = noSpendPlan({ monthLeft: 3000, days: 10, today: 0 });
+  assert.match(plan, /starting today/); assert.match(plan, /: 0 days: 300\.00 per day for 10 days; /); assert.match(plan, /; 2 days: 375\.00 per day for 8 days; 3 days: 428\.57 per day for 7 days; /); assert.match(plan, /; 9 days: 3000\.00 per day for 1 days$/);
+  assert.match(noSpendPlan({ monthLeft: 2700, days: 10, today: 300 }), /starting tomorrow.*: 0 days: 300\.00 per day for 9 days/);
+  assert.equal(noSpendPlan({ monthLeft: -5, days: 10, today: 0 }), ''); assert.equal(noSpendPlan({ monthLeft: 50, days: 1, today: 10 }), '');
 });
 test('the script asks Gemini with the same key, and saves nothing', () => {
   const g = fakeGoogle('test-pass-1', undefined, null, 'k'); let sent, options;

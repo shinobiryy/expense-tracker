@@ -186,6 +186,14 @@ export function fromChat(x, now, payments, categories) {
   };
 }
 
+/** What is left of a budget per day after 0, 1, 2... days without spending, worked out here for the assistant. A day with spending cannot be a no-spend day anymore. */
+export function noSpendPlan({ monthLeft, days, today }) {
+  const from = today > 0 ? 'tomorrow' : 'today', open = today > 0 ? days - 1 : days;
+  if (!(monthLeft > 0) || open < 1) return '';
+  const rows = Array.from({ length: open }, (_, n) => `${n} days: ${(Math.floor(monthLeft * 100 / (open - n) + 1e-6) / 100).toFixed(2)} per day for ${open - n} days`);
+  return `if nothing is spent for a number of days starting ${from}, the rest of the budget allows: ${rows.join('; ')}`;
+}
+
 /** What the assistant may know: totals worked out here, because a language model adds up badly, and the latest expenses. No locations or pictures. */
 export function chatFacts(list, now, budgets = []) {
   const today = dateOf(now), flat = s => String(s || '').replace(/[\s|]+/g, ' ').trim(), amount = n => n.toFixed(2);

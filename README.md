@@ -10,7 +10,7 @@ On a phone it opens on what you spent today, this week and this month, with **Ad
 
 When an expense is split, choose how many people share it, add their names if you want, and choose whether only your share or the full amount counts in your spending and budget. Tap **Skip** when it is not split. You can change this later with **Edit**.
 
-Tap the speech bubble on the home screen, or **Ask AI** in the menu, to ask about your spending or to add an expense by typing, like "lunch 150 GCash". You check what it prepared and tap **Save**. It uses the same free Gemini key as the receipts, see below.
+Tap the speech bubble on the home screen, or **Ask AI** in the menu, to ask about your spending or to add an expense by typing, like "lunch 150 GCash". It can calculate too, like "how many days should I not spend to have 400 a day?" You check what it prepared and tap **Save**. It uses the same free Gemini key as the receipts, see below.
 
 The eye next to **Spent today** hides all amounts on that device. Tap it again to show them.
 
