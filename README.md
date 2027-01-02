@@ -8,7 +8,9 @@ Tap **Add receipt** to take or choose a picture of a receipt instead. The app fi
 
 On a phone it opens on what you spent today, this week and this month, with **Add expense** at the bottom. Swipe the colored part to the left to see one category at a time: what you spent on it, what is left of its budget, and only its expenses below. Choose which section comes first in **Settings > Main section**. From the first section, swipe from left to right for transactions by day, week, month or year, and for the settings. On a PC it has an **Overview** of your spending by day, week, month or year: the total compared with the period before, a chart, and the split by category and mode of payment. Click a column to open that day or month. Weeks start on Sunday.
 
-When an expense is split, choose how many people share it, add their names if you want, and choose whether only your share or the full amount counts in your spending and budget. Tap **Skip** when it is not split. You can change this later with **Edit**.
+When an expense is split, tap everyone who shares it, or **Someone else** for a new person. Split it equally, or choose **Exact amounts** and type the ones you know: the rest is shared equally. If you paid, mark who already paid you, and choose whether only your share or the full amount counts in your spending and budget. If someone else paid, the app asks whether you already paid that person back. Choose nobody when it is not split. You can change this later with **Edit**.
+
+Each expense with others shows where it stands: **Ana owes you ₱350.00**, **You owe Nicole ₱350.00**, or **Fully settled**. When someone pays you later, open the expense and tap the circle next to their name.
 
 Tap the speech bubble on the home screen, or **Ask AI** in the menu, to ask about your spending or to add an expense by typing, like "lunch 150 GCash". It can calculate too, like "how many days should I not spend to have 400 a day?" You check what it prepared and tap **Save**. It uses the same free Gemini key as the receipts, see below.
 
@@ -66,10 +68,10 @@ On the connected device, open **Settings > Copy code for another device** and se
 ## Good to know
 
 - The **Location** column says where you were when you added an expense: the address, linked to the spot on Google Maps. Your phone asks for permission the first time. If the location is off, blocked or not found, the expense is saved without it. Turn it off in **Settings > Location**. It needs version 7 of the script.
-- The **Split** column holds the full amount, the number of people and the names. **Amount** is what counts: your share, or everything. Splitting and **Ask AI** need version 8 of the script.
+- The **Split** column holds the full amount, the number of people, the names, exact amounts, and who paid you back on which day. **Amount** is what counts: your share, or everything. Splitting and **Ask AI** need version 8 of the script.
 - Expenses go to a tab named **Expenses**. Pictures go to a private Drive folder named **Expense Tracker Photos**.
 - Swipe an expense to the left to edit or delete it, or open it and use the buttons there. You can also change its row in the sheet. Keep the columns in their order.
-- An expense that someone else paid is red until you open it and tap **Mark as settled**. You can set the date and time and add a picture as proof. It counts in your spending from the day of the expense.
+- An expense that someone else paid is red until you open it and tap **Yes, mark as paid**. You can set the date and time and add a picture as proof. It counts in your spending from the day of the expense.
 - Deleting an expense also moves its pictures to the Drive trash.
 - **Settings > Categories and budgets** adds and renames categories and sets a budget for each. A new name changes only what the app shows: the sheet keeps the original. Budgets are for the month from the 14th to the 13th. Food, Bills and Gas can follow the Salary Strat tab (**Automatic**) or use an amount of your own. What is left for Food is shared equally over the remaining days, so its bar is about today. The other bars show what is left of the whole month.
 - **Modes of payment** in the menu adds or deletes the buttons you choose from. Ones that you type while adding an expense are offered next time too.

@@ -1,9 +1,9 @@
 :root {
   color-scheme: light;
-  --bg: #f5f5f7; --card: #fff; --ink: #1d1d1f; --muted: #66666c; --line: #e4e4e8; --fill: #ececf0; --bad: #b3261e; --badbg: #fcebe9; --btn: linear-gradient(var(--btn1), var(--btn2)); --tile: #ececf0; --glow: 0 10px 26px -8px var(--shade); --picked: #fff; --glass: rgb(255 255 255 / .82); --lift: 0 12px 40px rgb(0 0 0 / .16);
+  --bg: #f5f5f7; --card: #fff; --ink: #1d1d1f; --muted: #66666c; --line: #e4e4e8; --fill: #ececf0; --bad: #b3261e; --badbg: #fcebe9; --btn: linear-gradient(var(--btn1), var(--btn2)); --tile: #ececf0; --glow: 0 10px 26px -8px var(--shade); --picked: #fff; --ok: #176b3a; --okbg: #e2f3e8; --due: #7a4f00; --duebg: #fcefd2; --glass: rgb(255 255 255 / .82); --lift: 0 12px 40px rgb(0 0 0 / .16);
 }
 /* theme.js sets data-mode and data-color. The colors themselves are in colors.css. */
-[data-mode=dark] { color-scheme: dark; --bg: #000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #a1a1a8; --line: #333336; --fill: #2c2c2e; --bad: #ff9c93; --badbg: #3a1c1a; --tile: #242427; --glow: 0 10px 26px -8px rgb(0 0 0 / .8); --picked: #5b5b60; --glass: rgb(28 28 30 / .82); --lift: 0 12px 40px rgb(0 0 0 / .6); }
+[data-mode=dark] { color-scheme: dark; --bg: #000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #a1a1a8; --line: #333336; --fill: #2c2c2e; --bad: #ff9c93; --badbg: #3a1c1a; --tile: #242427; --glow: 0 10px 26px -8px rgb(0 0 0 / .8); --picked: #5b5b60; --ok: #7fd6a0; --okbg: #15301f; --due: #f2c572; --duebg: #35290f; --glass: rgb(28 28 30 / .82); --lift: 0 12px 40px rgb(0 0 0 / .6); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 /* No scroll bars anywhere. Scrolling itself still works. */
@@ -250,7 +250,7 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .shutter { width: 74px; height: 74px; border-radius: 50%; background: #fff; border: 5px solid #000; box-shadow: 0 0 0 3px #fff; }
 
 /* Paid by someone else and not settled yet */
-.owed .what b, .owed .much b, .owed .by, .detail.owed .hero, .owed .icon { color: var(--bad); }
+.owed > a .what b, .owed > a .much b, .detail.owed .hero, .owed .tile .icon { color: var(--bad); }
 .owed > a .tile, .detail.owed .tile { background: var(--badbg); }
 .owed .acts .icon, .owed .main .icon, .owed .buttons .soft:not(.danger) .icon { color: inherit; }
 .detail > h2 { font-size: 17px; text-align: left; margin: 24px 4px 10px; }
@@ -273,7 +273,7 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .soft.danger { color: var(--bad); }
 .detail .buttons { justify-content: center; margin-bottom: 24px; }
 
-.edit > label:not(.amount), .edit [data-split] label, .two label { display: block; font-size: 14px; font-weight: 500; color: var(--muted); margin-top: 14px; }
+.edit > label:not(.amount), .two label { display: block; font-size: 14px; font-weight: 500; color: var(--muted); margin-top: 14px; }
 .edit select, .edit label:not(.amount) input:not([type=file]) { margin-top: 5px; }
 .edit > input:not([type=file]) { margin-top: 8px; }
 .edit select { font: inherit; font-size: 17px; width: 100%; min-height: 54px; padding: 10px 16px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 14px; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888890' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 22px; padding-right: 44px; }
@@ -341,17 +341,57 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .day-card[aria-pressed=true], .day-card[aria-expanded=true] { box-shadow: inset 0 0 0 2px var(--accent); }
 
 /* Splitting with others */
-.split-card { padding: 14px 18px; border-radius: 20px; background: var(--card); }
-.split-card small { display: block; }
-.count { display: flex; align-items: center; gap: 6px; }
-.count > b { min-width: 36px; text-align: center; font-size: 24px; font-variant-numeric: tabular-nums; }
-.count .round { font-size: 24px; }
-.count .icon { width: 20px; height: 20px; }
-#split h2 { margin: 24px 4px 10px; font-size: 17px; }
-#split .chips { margin: 0 0 12px; }
-.names { display: grid; gap: 10px; }
+.split-card { padding: 16px; border-radius: 20px; background: var(--card); text-align: left; }
+.split-card + .split-card { margin-top: 14px; }
+.split-card h2, #split > h2, .edit > h2 { font-size: 17px; }
+#split > h2 { margin: 24px 4px 10px; }
+.edit > h2 { margin: 28px 4px 12px; }
+.who { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 14px 6px; margin-bottom: 20px; }
+.who button { display: grid; justify-items: center; align-content: start; gap: 6px; min-width: 0; font-size: 14px; line-height: 1.2; }
+.who span { max-width: 100%; overflow-wrap: anywhere; }
+.face { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--tile); font-size: 14px; font-style: normal; font-weight: 600; }
+.face .icon { width: 20px; height: 20px; }
+.who .face { position: relative; width: 56px; height: 56px; background: var(--card); font-size: 18px; }
+.who .add { background: none; border: 1.5px dashed var(--muted); color: var(--muted); }
+.who [aria-pressed=true] { font-weight: 600; }
+.who [aria-pressed=true] .face { background: var(--btn); color: #fff; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+.alone { margin: 0 4px 18px; }
+.parts { margin-top: 6px; }
+.parts li { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 10px 0; }
+.parts li + li { border-top: 1px solid var(--line); }
+.parts small { display: block; }
+.parts .num { flex: none; }
+.drop { flex: none; display: grid; place-items: center; width: 32px; height: 44px; margin-right: -8px; color: var(--muted); }
+.drop .icon { width: 18px; height: 18px; }
+.parts .part-name:not([type=file]) { min-height: 40px; padding: 4px 10px; border-radius: 10px; background: var(--bg); }
+.edit .part-amount.part-amount, .part-amount { flex: none; display: flex; align-items: center; gap: 2px; width: 108px; margin: 0; padding-left: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--muted); }
+.part-amount:focus-within { outline: 2px solid var(--accent); }
+.parts .part-amount.part-amount input:not([type=file]) { min-height: 42px; min-width: 0; margin: 0; padding: 4px 10px 4px 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: 17px; text-align: right; font-variant-numeric: tabular-nums; }
+#split-off { min-height: 0; margin: 4px 0 0; }
+#split-off:empty { display: none; }
+/* On a very narrow phone the names need that room. */
+@media (max-width: 359px) { .parts .face { display: none; } }
+/* A round mark to tick off who paid */
+.tick { white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: -2px 0 -8px; font-size: 14px; color: var(--muted); text-align: left; }
+.tick .icon { width: 24px; height: 24px; padding: 3px; border: 1.5px solid var(--muted); border-radius: 50%; stroke: transparent; stroke-width: 3; }
+.tick[aria-pressed=true] { color: var(--ok); font-weight: 600; }
+.tick[aria-pressed=true] .icon { border-color: var(--ok); background: var(--ok); stroke: var(--card); }
+.tick.only { flex: none; justify-content: center; width: 44px; margin: 0 -8px 0 -2px; }
+.tick.only .icon { width: 28px; height: 28px; padding: 4px; }
+.payback .segments, .payback .main { margin: 12px 0 0; }
+.payback b { color: var(--ink); }
 .segments.tall button { min-height: 62px; }
 .segments.tall b { display: block; font-size: 17px; }
+.soft.wide { width: 100%; margin-top: 8px; }
+.detail .split-card { margin-top: 24px; }
+.detail .split-card + .split-card { margin-top: 14px; }
+/* Whether everyone is paid back */
+.flag { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; margin-top: 5px; padding: 2px 9px; border-radius: 11px; font-size: 14px; font-weight: 600; line-height: 1.35; }
+.flag .icon.icon { width: 15px; height: 15px; stroke-width: 2.6; color: inherit; }
+.flag.done { background: var(--okbg); color: var(--ok); }
+.flag.due { background: var(--duebg); color: var(--due); }
+.flag.owe { background: var(--badbg); color: var(--bad); }
+.detail > .flag { margin-top: 12px; padding: 5px 13px; border-radius: 16px; }
 
 /* The assistant */
 #sheet:has(.chat) { bottom: auto; height: 100dvh; overflow: hidden; }

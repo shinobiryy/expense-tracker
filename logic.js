@@ -146,27 +146,83 @@ export function fromReceipt(r, now, payments, categories = CATEGORIES) {
 
 // ---------- Splitting ----------
 
-const cleanNames = names => (names || []).map(n => String(n ?? '').replace(/[,\s]+/g, ' ').trim().slice(0, 40)).filter(Boolean);
+const nobody = /^person \d+$/i; // What someone without a name is called on screen.
+const cleanName = n => { const s = String(n ?? '').replace(/[,;\s]+/g, ' ').trim().slice(0, 40).trim(); return nobody.test(s) ? '' : s; };
+/** Each name once, because who paid back is kept by name. */
+const cleanNames = names => (names || []).map(cleanName).filter((n, i, all) => n && all.findIndex(x => lower(x) === lower(n)) === i);
 export const isSplit = split => split?.people > 1;
-/** What each person pays. */
+/** What each person pays when it is split equally. */
 export const shareOf = (total, people) => Math.max(1, Math.round(total * 100 / people)) / 100;
+const added = list => list.reduce((n, x) => n + Math.round(x * 100), 0);
+/** My own part. With exact amounts it is what the others leave. */
+export const myShare = (total, split) => !isSplit(split) ? total : split.shares ? (Math.round(total * 100) - added(split.shares)) / 100 : shareOf(total, split.people);
 /** What counts in the spending: my share or everything. */
-export const counted = (total, split) => isSplit(split) && split.mine ? shareOf(total, split.people) : total;
+export const counted = (total, split) => isSplit(split) && split.mine ? myShare(total, split) : total;
+
+/** The others in a split: { name, share, paid }. `paid` is the day they paid me back, or empty. */
+export function othersIn(split, total) {
+  if (!isSplit(split)) return [];
+  const names = cleanNames(split.names);
+  return Array.from({ length: split.people - 1 }, (_, i) => { const name = names[i] || `Person ${i + 2}`; return { name, share: split.shares ? split.shares[i] : shareOf(total, split.people), paid: split.paid?.[name] || '' }; });
+}
 
 /** How a split is kept in the sheet, readable for people too. Empty when it is not split. */
 export const splitText = (total, split) => {
   if (!isSplit(split)) return '';
-  const names = cleanNames(split.names).slice(0, split.people - 1);
-  return `${peso(total)} split by ${split.people}${names.length ? ` with ${names.join(', ')}` : ''}, counting ${split.mine ? 'my share' : 'the full amount'}`;
+  const names = cleanNames(split.names).slice(0, split.people - 1), paid = othersIn(split, total).filter(o => o.paid);
+  return `${peso(total)} split by ${split.people}${names.length ? ` with ${names.join(', ')}` : ''}, counting ${split.mine ? 'my share' : 'the full amount'}${split.shares ? `; their shares: ${split.shares.map(peso).join(', ')}` : ''}${paid.length ? `; paid back: ${paid.map(o => `${o.name} ${o.paid}`).join(', ')}` : ''}`;
 };
 
-/** The split of an expense: { total, people, names, mine }, or null. After the amount was changed by hand in the sheet, the total follows it. */
+const number = s => Number(s.replace(/[₱,]/g, ''));
+/** The split of an expense: { total, people, names, mine } with `shares` of the others when not equal, and `paid` with who paid me back. Or null.
+    After the amount was changed by hand in the sheet, the total follows it. */
 export function splitOf(t) {
-  const m = /^₱?([\d,]+(?:\.\d+)?) split by (\d+)(?: with (.+))?, counting (my share|the full amount)$/.exec(t.split || '');
+  const m = /^(₱?[\d,]+(?:\.\d+)?) split by (\d+)(?: with ([^;]+))?, counting (my share|the full amount)(?:; their shares: ([^;]+))?(?:; paid back: ([^;]+))?$/.exec(t.split || '');
   if (!m || !(m[2] > 1)) return null;
-  const s = { total: Number(m[1].replace(/,/g, '')), people: Number(m[2]), names: m[3] ? m[3].split(', ') : [], mine: m[4] === 'my share' };
-  if (Math.abs(counted(s.total, s) - t.amount) >= .005) s.total = s.mine ? Math.round(t.amount * s.people * 100) / 100 : t.amount;
+  const s = { total: number(m[1]), people: Number(m[2]), names: m[3] ? m[3].split(', ') : [], mine: m[4] === 'my share' };
+  const shares = m[5]?.split(', ').map(number), paid = (m[6]?.split(', ') || []).map(x => /^(.+) (\d{4}-\d\d-\d\d)$/.exec(x)).filter(Boolean);
+  if (shares?.length === s.people - 1 && shares.every(n => n > 0)) s.shares = shares;
+  if (paid.length) s.paid = Object.fromEntries(paid.map(x => [x[1], x[2]]));
+  if (Math.abs(counted(s.total, s) - t.amount) >= .005) s.total = !s.mine ? t.amount : s.shares ? (Math.round(t.amount * 100) + added(s.shares)) / 100 : Math.round(t.amount * s.people * 100) / 100;
+  if (s.shares && myShare(s.total, s) < 0) delete s.shares;
   return s;
+}
+
+/** What I have to pay back for something another person paid. */
+export const iOwe = t => { const s = splitOf(t); return s ? myShare(s.total, s) : t.amount; };
+/** Those who still have to pay me back for something I paid. */
+export const oweMe = t => { const s = !byOther(t) && splitOf(t); return s ? othersIn(s, s.total).filter(o => !o.paid) : []; };
+/** Where an expense with others stands: { done, kind, text }. Null when nobody else is part of it. */
+export function standing(t) {
+  if (byOther(t)) return isOwed(t) ? { done: false, kind: 'owe', text: `You owe ${t.paidBy.trim()} ${money(iOwe(t))}` } : { done: true, kind: 'done', text: 'Fully settled' };
+  if (!splitOf(t)) return null;
+  const left = oweMe(t);
+  return !left.length ? { done: true, kind: 'done', text: 'Fully settled' } : { done: false, kind: 'due', text: `${left.length > 1 ? `${left.length} people owe` : `${left[0].name} owes`} you ${money(added(left.map(o => o.share)) / 100)}` };
+}
+
+// While a split is being filled in: { exact, mine, own, others: [{ name, share, paid }] }. `own` and `share` are what was typed, or empty.
+/** What everybody pays at this moment. With exact amounts, those without one share the rest equally. `off`: what does not add up. */
+export function sharesNow(p, total) {
+  const n = p.others.length + 1;
+  if (!p.exact) return { own: n > 1 ? shareOf(total, n) : total, others: p.others.map(() => shareOf(total, n)), off: 0 };
+  const typed = [p.own, ...p.others.map(o => o.share)].map(s => s ? Math.round((parseAmount(s) || 0) * 100) : null), open = typed.filter(c => c === null).length;
+  const rest = Math.round(total * 100) - typed.reduce((a, c) => a + (c || 0), 0), each = open ? Math.max(0, Math.floor(rest / open)) : 0;
+  let extra = open && rest > 0 ? rest - each * open : 0; // The last centavos.
+  const all = typed.map(c => c ?? each + (extra-- > 0 ? 1 : 0)).map(c => c / 100);
+  return { own: all[0], others: all.slice(1), off: open && rest >= 0 ? 0 : rest / 100 };
+}
+
+/** Turns that into a split: { split } or { error }. People with a name come first, because the sheet keeps only the names. */
+export function finishSplit(p, total) {
+  const now = sharesNow(p, total), list = p.others.map((o, i) => ({ ...o, name: cleanName(o.name), share: now.others[i] }));
+  if (!list.length) return { split: { people: 1 } };
+  const named = list.filter(o => o.name), all = [...named, ...list.filter(o => !o.name)];
+  if (cleanNames(named.map(o => o.name)).length < named.length) return { error: 'Two people have the same name. Change one of them.' };
+  if (now.off) return { error: now.off > 0 ? `${peso(now.off)} is not assigned to anyone yet.` : `The amounts are ${peso(-now.off)} more than the total.` };
+  if (p.exact && all.some(o => !(o.share > 0))) return { error: 'Everyone needs an amount. Remove the people who pay nothing.' };
+  if (p.exact && p.mine && !(now.own > 0)) return { error: 'Your share is zero. Count the full amount, or give yourself an amount.' };
+  const paid = Object.fromEntries(all.map((o, i) => [o.name || `Person ${i + 2}`, o.paid]).filter(x => x[1]));
+  return { split: { people: all.length + 1, names: named.map(o => o.name), mine: p.mine, ...(p.exact && { shares: all.map(o => o.share) }), ...(Object.keys(paid).length && { paid }) } };
 }
 
 // ---------- Assistant ----------
@@ -207,6 +263,9 @@ export function chatFacts(list, now, budgets = []) {
   out.push(`By day, last 31 days: ${days.join(', ') || 'nothing'}`, '', 'BUDGETS', ...(budgets.length ? budgets : ['None']), '');
   const owed = list.filter(isOwed);
   out.push(`NOT SETTLED YET (others paid, to be paid back): ${owed.length ? breakdown(owed, 'paidBy').map(g => `${flat(g.name)} ${amount(g.total)}`).join(', ') : 'nothing'}`, '');
+  const due = new Map();
+  for (const o of list.flatMap(oweMe)) due.set(lower(o.name), { name: o.name, total: (due.get(lower(o.name))?.total || 0) + o.share });
+  out.push(`OTHERS STILL OWE THE PERSON (their shares of what the person paid): ${[...due.values()].map(o => `${flat(o.name)} ${amount(o.total)}`).join(', ') || 'nothing'}`, '');
   out.push(`LATEST EXPENSES, newest first, at most 300 of ${list.length}: date time | name | amount that counts | category | paid with | notes`);
   for (const t of newestFirst(list).slice(0, 300)) out.push([`${t.date} ${t.time || ''}`.trim(), flat(t.name), amount(t.amount), flat(labelOf(t.category)), flat(t.payment), [byOther(t) && `${flat(t.paidBy)} paid, ${isOwed(t) ? 'not settled' : 'settled'}`, splitOf(t) && flat(t.split)].filter(Boolean).join('; ')].join(' | '));
   return out.join('\n');
@@ -388,5 +447,5 @@ function columnToday({ from, end, budget, other }, col, list, date) {
 
 export const search = (list, q) => {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  return list.filter(t => { const s = `${t.name} ${labelOf(t.category)} ${t.payment} ${byOther(t) ? `${t.paidBy} ${isOwed(t) ? 'unsettled' : 'settled'}` : ''} ${splitOf(t) ? `split ${splitOf(t).names.join(' ')}` : ''}`.toLowerCase(); return words.every(w => s.includes(w)); });
+  return list.filter(t => { const s = `${t.name} ${labelOf(t.category)} ${t.payment} ${byOther(t) ? t.paidBy : ''} ${standing(t) ? standing(t).done ? 'settled' : 'unsettled' : ''} ${splitOf(t) ? `split ${splitOf(t).names.join(' ')}` : ''}`.toLowerCase(); return words.every(w => s.includes(w)); });
 };

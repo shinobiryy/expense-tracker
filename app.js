@@ -3,7 +3,7 @@ import { call, changeList, connection, lists, salary, setConnection, setPlace, s
 import {
   budgetMonth, budgetOf, budgetSpan, budgetTitle, connectCode, labelOf, labels, nameTaken, categoriesOf, chosenBudget, inCategory, isStandard, KINDS, PAYMENTS, PEOPLE, byOther, isOwed, choices, dateOf, dayNote, esc, fromReceipt, groupByDate, newestFirst, parseAmount, period, periodName, peso,
   readConnectLink, search, shift, showDate, showTime, sum, timeOf, toDate, typeAmount, validUrl, money, privacy, weekSpan, within,
-  chatFacts, noSpendPlan, counted, fromChat, isSplit, shareOf, splitOf, splitText,
+  chatFacts, noSpendPlan, counted, finishSplit, fromChat, iOwe, isSplit, myShare, oweMe, othersIn, shareOf, sharesNow, splitOf, splitText, standing,
 } from './logic.js';
 import { roll } from './roll.js';
 import { checkNow, watchUpdates } from './update.js';
@@ -103,11 +103,13 @@ function showSyncStatus() {
 }
 
 const splitNote = s => `Split by ${s.people}, ${s.mine ? 'my share' : 'full amount'}`;
+/** Whether everyone is paid back: green when it is settled, red when I owe, yellow when others owe me. */
+const flag = t => { const s = standing(t); return s ? `<span class="flag ${s.kind}">${s.done ? icon('check') : ''}<span>${esc(s.text)}</span></span>` : ''; };
 
 /** A list of expenses. `dated` shows the day in each row, for lists that are not grouped by day. */
 function rows(list, dated, current) {
   return `<ul class="rows">${list.map(t => `<li data-id="${esc(t.id)}" ${isOwed(t) ? 'class="owed"' : ''}><div class="acts"><button data-act="edit">${icon('edit')}Edit</button><button class="danger" data-act="delete">${icon('trash')}Delete</button></div><a draggable="false" id="t-${esc(t.id)}" href="#/t/${encodeURIComponent(t.id)}" ${t.id === current ? 'aria-current="true"' : ''}><span class="tile">${iconFor(t.category)}</span>
-    <span class="what"><b>${esc(t.name)}</b><small>${esc([labelOf(t.category), t.payment].filter(Boolean).join(' · '))}</small>${byOther(t) ? `<small class="by">${esc(t.paidBy)} paid, ${isOwed(t) ? 'not settled' : 'settled'}</small>` : ''}${splitOf(t) ? `<small>${splitNote(splitOf(t))}</small>` : ''}</span>
+    <span class="what"><b>${esc(t.name)}</b><small>${esc([labelOf(t.category), t.payment].filter(Boolean).join(' · '))}</small>${byOther(t) || splitOf(t) ? `<small>${esc([byOther(t) && `${t.paidBy} paid`, splitOf(t) && splitNote(splitOf(t))].filter(Boolean).join(' · '))}</small>` : ''}${flag(t)}</span>
     <span class="much"><b>${money(t.amount)}</b><small>${t.waiting ? 'Waiting to sync' : dated ? esc([showDate(t.date), showTime(t.time)].filter(Boolean).join(', ')) : showTime(t.time)}</small></span></a></li>`).join('')}</ul>`;
 }
 
@@ -168,7 +170,7 @@ const mainCard = () => `<section class="card"><h2>Main section</h2><p class="mut
 
 /** What saving this means for the budgets. */
 function countNote(d) {
-  if (byOther(d)) return `${esc(d.paidBy)} paid. It is logged in your budget once you settle it`;
+  if (byOther(d) && !d.settledDate) return `${esc(d.paidBy)} paid. It is logged in your budget once you settle it`;
   const b = budgetFor(d.category), { start, end } = budgetMonth(today);
   if (!b || b.stale) return 'Counts in your spending';
   if (b.byDay) return dayNote(d.date, today);
@@ -200,14 +202,14 @@ function step(n) {
   const list = steps(), s = list[n], receipt = draft.receipt, value = s.type === 'amount' ? typeAmount(Number(draft.amount || 0).toFixed(2).replace(/\.00$/, '')).text.replace(/^0$/, '') : draft[s.field] ?? '';
   let body;
   if (s.type === 'date') body = dayChoice();
-  else if (s.type === 'split') body = `<form data-form="split" id="split">${splitChoice()}</form>`;
+  else if (s.type === 'split') body = `<form data-form="split"><div id="split">${splitChoice()}</div><p class="error" role="alert"></p><button class="main">Continue</button></form>`;
   else if (s.type === 'review') return review();
   else if (s.type === 'photo') {
     body = `${draft.photo ? `${frame(draft.photo, 'Your picture')}<button class="plain" data-act="no-photo">Remove picture</button>` : ''}
       <div class="picks"><button data-act="camera"><span class="tile">${icon('camera')}</span>${draft.photo ? 'Retake' : 'Use camera'}</button>
       <button data-act="choose"><span class="tile">${icon('image')}</span>Choose picture</button></div>
       <input type="file" accept="image/*" data-file id="choose-file" hidden><input type="file" accept="image/*" capture="environment" data-file id="native-camera" hidden>
-      <dl class="lines"><div><dt>Expense</dt><dd>${esc(draft.name)}</dd></div><div><dt>Amount</dt><dd>${peso(draft.amount)}</dd></div><div><dt>Category</dt><dd>${esc(labelOf(draft.category))}</dd></div><div><dt>Paid with</dt><dd>${esc(draft.payment)}</dd></div><div><dt>Paid by</dt><dd>${esc(draft.paidBy)}</dd></div>${isSplit(draft.split) ? `<div><dt>Split</dt><dd>${esc(splitSummary(draft))}</dd></div><div><dt>Counts as</dt><dd>${peso(counted(draft.amount, draft.split))}</dd></div>` : ''}</dl>
+      <dl class="lines"><div><dt>Expense</dt><dd>${esc(draft.name)}</dd></div><div><dt>Amount</dt><dd>${peso(draft.amount)}</dd></div><div><dt>Category</dt><dd>${esc(labelOf(draft.category))}</dd></div><div><dt>Paid with</dt><dd>${esc(draft.payment)}</dd></div><div><dt>Paid by</dt><dd>${esc(draft.paidBy)}</dd></div>${isSplit(draft.split) ? `<div><dt>Split</dt><dd>${esc(splitSummary(draft))}</dd></div><div><dt>Counts as</dt><dd>${peso(counted(draft.amount, draft.split))}</dd></div>` : ''}${paybackNow(draft) ? `<div><dt>Paid back</dt><dd>${esc(paybackNow(draft))}</dd></div>` : ''}</dl>
       <button class="main" data-act="save">${draft.photo ? 'Save expense' : 'Save without a picture'}</button>`;
   } else if (s.type === 'pick') {
     const options = s.options(), typed = value && !options.includes(value);
@@ -227,27 +229,57 @@ function step(n) {
     <h1 id="ask">${s.blank && !value ? s.blank : s.ask}</h1>${receipt && !receipt.typed && ['amount', 'name', 'category', 'payment'].includes(s.field) ? origin(s.field) : ''}${body}</div>`;
 }
 
-const splitSummary = d => isSplit(d.split) ? `${d.split.people} people, ${peso(shareOf(d.amount, d.split.people))} each` : 'Not split';
+const splitSummary = d => !isSplit(d.split) ? 'Not split' : d.split.shares ? `${d.split.people} people, my share ${peso(myShare(d.amount, d.split))}` : `${d.split.people} people, ${peso(shareOf(d.amount, d.split.people))} each`;
 
-/** People an expense was shared with or paid by before, to tap instead of type. */
-const friends = () => choices(PEOPLE.slice(1), [], 'x', { added: newestFirst(expenses).flatMap(t => [...(splitOf(t)?.names || []), ...(byOther(t) ? [t.paidBy.trim()] : [])]), removed: ['me'] }).slice(0, 8);
+/** The draft as it will be saved, to say who still owes whom. */
+const paybackNow = d => standing({ amount: counted(d.amount, d.split), split: splitText(d.amount, d.split), paidBy: d.paidBy, settledDate: d.settledDate })?.text;
 
-/** With how many people, their names if wanted, and what counts. Skipping means that it is not split. */
-function splitChoice() {
-  const p = draft.parting ||= isSplit(draft.split) ? { ...draft.split, names: [...draft.split.names] } : { people: 2, names: [], mine: true };
-  const has = n => p.names.slice(0, p.people - 1).some(x => same(x, n)), step = (n, name, label, off) => `<button type="button" class="round" data-act="people" data-n="${n}" aria-label="${label}" ${off ? 'disabled' : ''}>${name}</button>`;
-  return `<div class="split-card"><div class="between"><span><b>How many people?</b><small>With you</small></span><div class="count">${step(-1, '−', 'Fewer people', p.people <= 2)}<b aria-live="polite">${p.people}</b>${step(1, icon('plus'), 'More people', p.people >= 20)}</div></div></div>
-    <h2>With who? <small>Optional</small></h2><div class="chips wrap">${friends().map(n => `<button type="button" data-act="friend" data-name="${esc(n)}" aria-pressed="${has(n)}">${esc(n)}</button>`).join('')}</div>
-    <div class="names">${Array.from({ length: p.people - 1 }, (_, i) => `<input data-part="${i}" aria-label="Name of person ${i + 2}" placeholder="Person ${i + 2}" value="${esc(p.names[i])}" maxlength="40" autocomplete="off">`).join('')}</div>
-    <h2>What counts in your spending?</h2><div class="segments tall" role="group" aria-label="What counts in your spending">${[[true, 'My share', shareOf(draft.amount, p.people)], [false, 'Full amount', draft.amount]].map(([mine, label, n]) => `<button type="button" data-act="split-count" data-mine="${mine ? 1 : ''}" aria-pressed="${p.mine === mine}"><span>${label}<b>${peso(n)}</b></span></button>`).join('')}</div>
-    <button class="main go-on">Continue</button><button type="button" class="plain wide" data-act="no-split">Skip, not split</button>`;
+/** People an expense was shared with or paid by before, to tap instead of type. Whoever paid this one comes first. */
+const friends = () => choices(byOther(draft) ? [draft.paidBy.trim(), ...PEOPLE.slice(1)] : PEOPLE.slice(1), [], 'x', { added: newestFirst(expenses).flatMap(t => [...(splitOf(t)?.names || []), ...(byOther(t) ? [t.paidBy.trim()] : [])]), removed: ['me'] }).slice(0, 9);
+
+const face = name => `<i class="face" aria-hidden="true">${name ? esc(name.trim().split(/\s+/).slice(0, 2).map(w => [...w][0]).join('').toUpperCase()) : icon('person')}</i>`;
+const totalNow = () => typeof draft.amount === 'number' ? draft.amount : parseAmount(draft.amount) || 0;
+
+/** What is being chosen about the split, until Continue or Save. */
+function party() {
+  const s = draft.split, old = isSplit(s);
+  return draft.parting ||= { exact: !!(old && s.shares), mine: !old || s.mine, own: '', others: old ? othersIn(s, totalNow()).map((o, i) => ({ name: o.name === `Person ${i + 2}` ? '' : o.name, typed: o.name === `Person ${i + 2}`, share: s.shares ? typeAmount(o.share.toFixed(2)).text : '', paid: o.paid })) : [] };
 }
+
+/** With whom, who pays what, and who already paid whom back. Nobody chosen means that it is not split. */
+function splitChoice() {
+  const p = party(), total = totalNow(), now = sharesNow(p, total), other = byOther(draft), payer = esc((draft.paidBy || '').trim());
+  const has = n => p.others.some(o => same(o.name, n)), typed = p.exact ? (key, value, n, who) => `<label class="part-amount"><span aria-hidden="true">₱</span><input data-share="${key}" aria-label="Amount of ${who}" inputmode="decimal" autocomplete="off" value="${esc(value)}" placeholder="${typeAmount(n.toFixed(2)).text}"></label>` : (key, value, n) => `<b class="num">${peso(n)}</b>`;
+  const pair = (act, label, list) => `<div class="segments" role="group" aria-label="${label}">${list.map(([v, on, text]) => `<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${on}"><span>${text}</span></button>`).join('')}</div>`;
+  const row = (o, i) => { const who = esc(o.name || `Person ${i + 2}`); return `<li>${face(o.name)}<div class="what">${o.typed ? `<input class="part-name" data-part="${i}" aria-label="Name of person ${i + 2}" placeholder="Person ${i + 2}" value="${esc(o.name)}" maxlength="40" autocomplete="off">` : `<b>${who}</b>`}
+      ${other ? same(o.name, draft.paidBy) ? '<small>Paid the bill</small>' : '' : `<button type="button" class="tick" data-act="part-paid" data-i="${i}" aria-pressed="${!!o.paid}">${icon('check')}Paid you</button>`}</div>
+      ${typed(i, o.share, now.others[i], who)}<button type="button" class="drop" data-act="part-drop" data-i="${i}" aria-label="Remove ${who}">${icon('close')}</button></li>`; };
+  return `<div class="who" role="group" aria-label="Split with">${friends().map(n => `<button type="button" data-act="friend" data-name="${esc(n)}" aria-pressed="${has(n)}">${face(n)}<span>${esc(n)}</span></button>`).join('')}
+      <button type="button" data-act="part-add" ${p.others.length > 18 ? 'disabled' : ''}><i class="face add" aria-hidden="true">${icon('plus')}</i><span>Someone else</span></button></div>
+    ${p.others.length ? `<section class="split-card">${pair('split-how', 'How to split', [['', !p.exact, 'Equally'], ['1', p.exact, 'Exact amounts']])}
+      <ul class="parts"><li>${face('')}<div class="what"><b>You</b>${other ? '' : '<small>Paid the bill</small>'}</div>${typed('own', p.own, now.own, 'you')}<span class="drop"></span></li>${p.others.map(row).join('')}</ul>
+      ${p.exact ? '<p class="muted small">Type the amounts you know. The rest is shared equally.</p>' : ''}<p class="error" id="split-off" role="status">${offNote(now)}</p></section>`
+    : `<p class="muted small alone">${other ? `Not split: ${payer} paid all of this for you.` : 'Not split. Tap everyone who shares this with you.'}</p>`}
+    ${other ? `<section class="split-card payback"><h2>Have you paid ${payer} back?</h2><p class="muted small">You owe <b data-mine>${peso(p.others.length ? now.own : total)}</b></p>${pair('paid-other', `Paid ${payer} back`, [['', !draft.settledDate, 'Not yet'], ['1', !!draft.settledDate, 'Yes, already paid']])}</section>` : ''}
+    ${p.others.length && !(other && p.mine) ? `<h2>What counts in your spending?</h2>${pair('split-count', 'What counts in your spending', [['1', p.mine, `My share<b data-mine>${peso(now.own)}</b>`], ['', !p.mine, `Full amount<b>${peso(total)}</b>`]]).replace('segments', 'segments tall')}` : ''}`;
+}
+
+const offNote = ({ off }) => !off ? '' : off > 0 ? `${peso(off)} is not assigned yet` : `${peso(-off)} more than the total`;
 
 /** Redraws only the choices, so the page does not move. */
 function redrawSplit(focus) {
   $('#split').innerHTML = splitChoice();
-  const b = $('#split').querySelector(focus);
-  (b?.disabled ? $('#split').querySelector('[data-act=people]:not(:disabled)') : b)?.focus({ preventScroll: true });
+  const error = $('#split').parentNode.querySelector(':scope > .error');
+  if (error) error.textContent = '';
+  if (focus) $('#split').querySelector(focus)?.focus({ preventScroll: true });
+}
+
+/** While an amount is typed, only the numbers around it change, so the keyboard stays. */
+function recount() {
+  const now = sharesNow(party(), totalNow());
+  for (const i of sheet.querySelectorAll('[data-share]')) i.placeholder = typeAmount((i.dataset.share === 'own' ? now.own : now.others[i.dataset.share]).toFixed(2)).text;
+  for (const b of sheet.querySelectorAll('[data-mine]')) b.textContent = peso(now.own);
+  $('#split-off').textContent = offNote(now);
 }
 
 /** Says whether an answer came from the receipt, so the person knows where to look twice. */
@@ -276,7 +308,7 @@ function review() {
     <section class="bill"><div><small>Total amount</small><p class="bill-total${long}">${total}</p><p class="bill-name">${esc(d.name)}</p></div>
     ${d.photo ? `<button class="receipt-thumb" data-act="zoom" aria-label="View the receipt"><span class="shot"><img src="${esc(d.photo)}" alt="Your receipt"></span><small>${icon('search')}View</small></button>` : ''}</section>
     <h2>Details</h2><div class="review">${CHECK.map((s, n) => s.field ? line(s, n) : '').join('')}</div>
-    <p class="counts">${icon('gauge')}${isSplit(d.split) ? `${d.split.mine ? 'Your share' : 'The full amount'}, ${peso(counted(d.amount, d.split))}, counts. ` : ''}${countNote(d)}.</p>
+    <p class="counts">${icon('gauge')}${isSplit(d.split) ? `${d.split.mine ? 'Your share' : 'The full amount'}, ${peso(counted(d.amount, d.split))}, counts. ` : ''}${countNote(d)}.</p>${paybackNow(d) ? `<p class="counts">${icon('people')}${esc(paybackNow(d))}.</p>` : ''}
     <div class="pay-bar"><p class="${long}"><small>Total</small><b>${total}</b></p><button class="main" data-act="save">Save expense</button></div>${FILES}</div>`;
 }
 
@@ -310,15 +342,25 @@ function detail(id) {
   const split = splitOf(t);
   const lines = [['Date', showDate(t.date, undefined, true)], ['Time', showTime(t.time)], ['Category', labelOf(t.category)], ['Paid with', t.payment], ['Paid by', t.paidBy || 'Me'],
     ...(byOther(t) ? isOwed(t) ? [['Settled', 'Not yet']] : [['Settled date', showDate(t.settledDate, undefined, true)], ['Settled time', showTime(t.settledTime)]] : []),
-    ...(split ? [['Full amount', money(split.total)], ['Split', `${split.people} people, ${money(shareOf(split.total, split.people))} each`], ...(split.names.length ? [['Split with', split.names.join(', ')]] : []), ['Counts as', split.mine ? 'My share' : 'Full amount']] : []),
+    ...(split ? [['Full amount', money(split.total)], ['Counts as', split.mine ? 'My share' : 'Full amount']] : []),
     ...(t.location ? [['Location', t.location]] : []),
     ['Google Sheets', t.waiting ? 'Waiting to sync' : 'Saved']];
-  return `${back}<article class="detail${isOwed(t) ? ' owed' : ''}"><span class="tile large">${iconFor(t.category)}</span><h1>${esc(t.name)}</h1><p class="hero">${money(t.amount)}</p>
+  return `${back}<article class="detail${isOwed(t) ? ' owed' : ''}"><span class="tile large">${iconFor(t.category)}</span><h1>${esc(t.name)}</h1><p class="hero">${money(t.amount)}</p>${flag(t)}
+    ${split ? splitCard(t, split) : ''}${isOwed(t) ? `<section class="split-card payback" data-id="${esc(t.id)}"><h2>Have you paid ${esc(t.paidBy)} back?</h2><p class="muted small">You owe ${money(iOwe(t))}</p><button class="main" data-act="settle">${icon('check')}Yes, mark as paid</button></section>` : ''}
     <dl class="lines">${lines.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v || 'Not set')}</dd></div>`).join('')}</dl>
-    ${isOwed(t) ? `<div data-id="${esc(t.id)}"><button class="main" data-act="settle">${icon('check')}Mark as settled</button></div>` : ''}
     <div class="buttons" data-id="${esc(t.id)}">${byOther(t) && !isOwed(t) ? `<button class="soft" data-act="settle">${icon('check')}${t.hasProof ? 'Edit settlement' : 'Add proof'}</button>` : ''}<button class="soft" data-act="edit">${icon('edit')}Edit</button><button class="soft danger" data-act="delete">${icon('trash')}Delete</button></div>
     ${byOther(t) && t.settledDate && t.hasProof ? '<h2>Proof of settlement</h2><div id="proof" class="photo"><p class="muted">Loading picture…</p></div>' : ''}
     ${t.hasPhoto ? `${t.hasProof ? '<h2>Expense picture</h2>' : ''}<div id="photo" class="photo"><p class="muted">Loading picture…</p></div>` : ''}</article>`;
+}
+
+/** Everyone in the split with their part. Those who owe me can be ticked off here. */
+function splitCard(t, s) {
+  const other = byOther(t), all = othersIn(s, s.total), left = oweMe(t);
+  const mine = other ? isOwed(t) ? 'Not paid back yet' : `Paid ${esc(t.paidBy)} back` : 'Paid the bill';
+  const row = (o, i) => `<li>${face(o.name)}<div class="what"><b>${esc(o.name)}</b>${other ? same(o.name, t.paidBy) ? '<small>Paid the bill</small>' : '' : `<small>${o.paid ? `Paid you ${esc(showDate(o.paid).replace(/^(Today|Yesterday)$/, d => d.toLowerCase()).replace(/^(?=[A-Z])/, 'on '))}` : 'Owes you'}</small>`}</div><b class="num">${money(o.share)}</b>${other ? '' : `<button class="tick only" id="paid-${i}" data-act="paid-back" data-name="${esc(o.name)}" aria-pressed="${!!o.paid}" aria-label="${esc(o.name)} paid you">${icon('check')}</button>`}</li>`;
+  return `<section class="split-card" data-id="${esc(t.id)}"><div class="between"><h2>Split by ${s.people}</h2><span class="muted small">${other ? '' : left.length ? 'Tap the circle when paid' : 'Everyone paid you'}</span></div>
+    <ul class="parts"><li>${face('')}<div class="what"><b>You</b><small>${mine}</small></div><b class="num">${money(myShare(s.total, s))}</b>${other ? '' : '<span class="tick only ghost"></span>'}</li>${all.map(row).join('')}</ul>
+    ${left.length > 1 ? '<button class="soft wide" id="paid-all" data-act="paid-back" data-name="">Everyone paid me</button>' : ''}</section>`;
 }
 
 /** Take, choose or remove one picture. Used for the expense itself and for the proof of a settlement. */
@@ -333,7 +375,7 @@ function pictureField(d) {
 function settleForm(t) {
   const d = draft;
   return `<div class="panel"><div class="top"><button class="round" data-act="cancel" aria-label="Cancel">${icon('close')}</button><h1 id="ask">Settle with ${esc(t.paidBy)}</h1><span class="round ghost"></span></div>
-    <form data-form="settle" class="edit"><div class="center"><p class="hero">${peso(t.amount)}</p><p class="muted">${esc(t.name)}</p></div>
+    <form data-form="settle" class="edit"><div class="center"><p class="hero">${peso(iOwe(t))}</p><p class="muted">${esc(t.name)}</p></div>
     <div class="two"><label>Date settled<input type="date" name="date" value="${esc(d.date)}"></label><label>Time settled<input type="time" name="time" value="${esc(d.time)}"></label></div>
     <h2 class="proof-title">Proof of settlement</h2><p class="muted small">Optional. You can also add it later.</p>
     ${pictureField(d)}
@@ -395,9 +437,7 @@ function editor() {
     <form data-form="edit" class="edit"><label class="amount"><span aria-hidden="true">₱</span><input name="amount" aria-label="Amount" value="${esc(d.amount)}" autocomplete="off" inputmode="decimal" data-amount placeholder="0"></label>
     <label>Expense<input name="name" value="${esc(d.name)}" maxlength="120" autocomplete="off"></label>
     ${pick('category', 'Category')}${pick('payment', 'Mode of payment')}${pick('paidBy', 'Who paid')}
-    <label>Split<select name="people">${Array.from({ length: 20 }, (_, i) => `<option value="${i + 1}" ${(d.split?.people || 1) === i + 1 ? 'selected' : ''}>${i ? `${i + 1} people, with me` : 'Not split'}</option>`).join('')}</select></label>
-    <div data-split ${isSplit(d.split) ? '' : 'hidden'}><label>Split with (optional)<input name="names" value="${esc(d.split?.names?.join(', '))}" placeholder="Nicole, Ana" maxlength="400" autocomplete="off"></label>
-    <label>What counts<select name="mine"><option value="1">My share</option><option value="" ${d.split?.mine === false ? 'selected' : ''}>Full amount</option></select></label><p class="muted small">Enter the full amount at the top.</p></div>
+    <h2>Split with others</h2><div id="split">${splitChoice()}</div>
     <div class="two"><label>Date<input type="date" name="date" value="${esc(d.date)}"></label><label>Time<input type="time" name="time" value="${esc(d.time)}"></label></div>
     ${pictureField(d)}
     <p class="error" role="alert"></p><button class="main">Save changes</button></form></div>`;
@@ -511,7 +551,7 @@ function render() {
     const id = decodeURIComponent(arg || ''), t = expenses.find(t => t.id === id);
     if (!t || (page === 'settle' && !byOther(t))) return replace('#/');
     if (draft?.editing !== id || draft.page !== page) draft = page === 'settle' ? { editing: id, page, date: t.settledDate || dateOf(new Date()), time: t.settledDate ? t.settledTime : timeOf(new Date()), hasPhoto: t.hasProof }
-      : { page, paidBy: t.paidBy || 'Me', editing: id, name: t.name, split: splitOf(t) || { people: 1, names: [], mine: true }, amount: typeAmount(t.amount ? String(splitOf(t)?.total ?? t.amount) : '').text, category: t.category, payment: t.payment, date: t.date, time: t.time, hasPhoto: t.hasPhoto };
+      : { page, paidBy: t.paidBy || 'Me', editing: id, name: t.name, split: splitOf(t) || { people: 1, names: [], mine: true }, amount: typeAmount(t.amount ? String(splitOf(t)?.total ?? t.amount) : '').text, category: t.category, payment: t.payment, date: t.date, time: t.time, settledDate: t.settledDate || '', settledTime: t.settledTime || '', hasPhoto: t.hasPhoto };
     renderId++;
     stopCamera();
     sheet.innerHTML = page === 'settle' ? settleForm(t) : editor();
@@ -747,6 +787,8 @@ async function runSync() {
 function answer(value) {
   const [, page, at] = location.hash.split('/'), n = Number(at);
   draft[steps()[n].field] = value;
+  // Exact amounts that no longer fit in the new total: back to equal parts.
+  if (steps()[n].field === 'amount' && draft.split?.shares && !(myShare(value, draft.split) > 0)) delete draft.split.shares;
   // Changed from the overview: straight back to it.
   if (draft.receipt?.revise) goBack(); else go(`#/${page}/${n + 1}`);
 }
@@ -766,26 +808,27 @@ function leaveEditor() {
 }
 
 function readEditor(form) {
+  const before = `${draft.amount}|${draft.paidBy}`;
   for (const f of ['amount', 'name', 'date', 'time']) if (form[f]) draft[f] = form[f].value;
-  if (form.people) {
-    draft.split = { people: Number(form.people.value), names: form.names.value.split(','), mine: !!form.mine.value };
-    form.querySelector('[data-split]').hidden = !isSplit(draft.split);
-  }
   for (const f of ['category', 'payment', 'paidBy']) {
     if (!form[f]) continue;
     const other = form[`${f}Other`], typing = form[f].value === OTHER;
     if (typing && other.hidden) { other.hidden = false; other.focus(); } else if (!typing && other) other.hidden = true;
     draft[f] = typing ? other.value.trim() : form[f].value;
   }
+  if (form.amount && before !== `${draft.amount}|${draft.paidBy}`) redrawSplit();
 }
 
 async function saveEdit(form) {
   readEditor(form);
-  const { editing: id, page, photo, photoEdit, amount, hasPhoto, split, ...rest } = draft, error = form.querySelector('.error'), value = parseAmount(amount);
+  const { editing: id, page, photo, photoEdit, amount, hasPhoto, split: before, parting, ...rest } = draft, error = form.querySelector(':scope > .error'), value = parseAmount(amount);
   rest.name = rest.name.trim();
   const problem = !value ? ['amount', 'Enter an amount, like 150 or 99.50.'] : !rest.name ? ['name', 'Type what the expense was.'] : !/^\d{4}-\d\d-\d\d$/.test(rest.date) ? ['date', 'Choose a date.']
     : ['category', 'payment', 'paidBy'].map(f => form[f].value === OTHER && !rest[f] && [`${f}Other`, { category: 'Type the category.', payment: 'Type the mode of payment.', paidBy: 'Type who paid.' }[f]]).find(Boolean);
   if (problem) { error.textContent = problem[1]; return form[problem[0]].focus(); }
+  const { split, error: wrong } = finishSplit(party(), value);
+  if (wrong) { error.textContent = wrong; return $('#split').scrollIntoView({ block: 'center' }); }
+  if (byOther(rest)) delete split.paid;
   const now = (await db.all()).find(t => t.id === id && t.waiting !== 'delete');
   if (!now) { toast('This expense is no longer in your sheet.'); return leaveEditor(); }
   for (const f of ['payment']) if (rest[f]) { rest[f] = spelled(f, rest[f]); remember(f, rest[f]); }
@@ -815,6 +858,22 @@ async function saveSettlement(form, settled = true) {
   await refresh();
   leaveEditor();
   runSync();
+}
+
+/** Notes that one person, or everybody when there is no name, paid me back. Or takes it back. */
+async function markPaid(id, name, paid) {
+  const t = (await db.all()).find(t => t.id === id && t.waiting !== 'delete'), s = t && splitOf(t);
+  if (!s) return toast('This expense is no longer in your sheet.');
+  const put = async split => {
+    const now = (await db.all()).find(t => t.id === id && t.waiting !== 'delete');
+    if (!now) return;
+    try { await db.update({ ...now, split, rev: crypto.randomUUID(), waiting: now.waiting || 'edit' }); } catch { return toast('Could not save on this device. Check that it has free space.'); }
+    await refresh(); runSync();
+    return true;
+  };
+  s.paid = Object.fromEntries(othersIn(s, s.total).map(o => [o.name, !name || o.name === name ? paid && (o.paid || today) : o.paid]).filter(x => x[1]));
+  const split = splitText(s.total, s);
+  if (await put(split)) toast(!paid ? `${name} has not paid yet` : standing({ ...t, split }).done ? 'Fully settled' : `${name} paid you`, () => put(t.split));
 }
 
 async function removeExpense(id) {
@@ -876,6 +935,8 @@ async function store({ amount, split, ...fields }, photo) {
   const where = spot, now = new Date();
   for (const f of ['payment']) { fields[f] = spelled(f, fields[f]); remember(f, fields[f]); }
   fields.paidBy = spelled('paidBy', fields.paidBy);
+  // Who paid may have changed after the question about paying back.
+  if (byOther(fields)) { if (split?.paid) split = { ...split, paid: undefined }; } else delete fields.settledDate, delete fields.settledTime;
   const id = crypto.randomUUID();
   held.add(id);
   try {
@@ -1048,17 +1109,28 @@ const actions = {
   'read-again': () => readReceipt(),
   'type-receipt'() { Object.assign(draft, { paidBy: 'Me', receipt: { stage: 'check', typed: true, unsure: [], date: '', time: '' } }); render(); },
   keep() { answer(draft[steps()[Number(location.hash.split('/')[2])].field]); },
-  people(b) { const p = draft.parting; p.people = Math.max(2, Math.min(20, p.people + Number(b.dataset.n))); redrawSplit(`[data-act=people][data-n="${b.dataset.n}"]`); },
   friend(b) {
-    const p = draft.parting, { name } = b.dataset, names = Array.from({ length: p.people - 1 }, (_, i) => p.names[i] || ''), at = names.findIndex(n => same(n, name)), free = names.findIndex(n => !n.trim());
-    if (at >= 0) names[at] = '';
-    else if (free >= 0) names[free] = name;
-    else if (p.people < 20) { names.push(name); p.people++; }
-    p.names = names;
-    redrawSplit(`[data-name="${CSS.escape(name)}"]`);
+    const { others } = party(), { name } = b.dataset, at = others.findIndex(o => same(o.name, name));
+    if (at >= 0) others.splice(at, 1); else if (others.length < 19) others.push({ name, share: '', paid: '' });
+    redrawSplit(`[data-act=friend][data-name="${CSS.escape(name)}"]`);
   },
-  'split-count'(b) { draft.parting.mine = !!b.dataset.mine; redrawSplit(`[data-mine="${b.dataset.mine}"]`); },
-  'no-split'() { delete draft.parting; answer({ people: 1 }); },
+  'part-add'() { const { others } = party(); others.push({ name: '', typed: true, share: '', paid: '' }); redrawSplit(`[data-part="${others.length - 1}"]`); },
+  'part-drop'(b) { party().others.splice(b.dataset.i, 1); redrawSplit('[data-act=part-add]'); },
+  'part-paid'(b) { const o = party().others[b.dataset.i]; o.paid = o.paid ? '' : today; redrawSplit(`[data-act=part-paid][data-i="${b.dataset.i}"]`); },
+  'split-how'(b) { party().exact = !!b.dataset.v; redrawSplit(`[data-act=split-how][data-v="${b.dataset.v}"]`); },
+  'split-count'(b) { party().mine = !!b.dataset.v; redrawSplit(`[data-act=split-count][data-v="${b.dataset.v}"]`); },
+  /** I paid the other person back already: on the day of the expense, or the day that was known before. */
+  'paid-other'(b) {
+    const was = draft.editing && expenses.find(t => t.id === draft.editing), day = draft.editing ? today : draft.date || today;
+    draft.settledDate = b.dataset.v ? was?.settledDate || day : '';
+    draft.settledTime = b.dataset.v ? was?.settledDate ? was.settledTime : day === today ? timeOf(new Date()) : '' : '';
+    redrawSplit(`[data-act=paid-other][data-v="${b.dataset.v}"]`);
+  },
+  'paid-back'(b) {
+    const { id } = b.closest('[data-id]').dataset;
+    if (id.startsWith('row-')) return toast('Update the script in your sheet first, then sync.');
+    markPaid(id, b.dataset.name, b.getAttribute('aria-pressed') !== 'true');
+  },
   'close-chat'() { visited ? goBack() : replace('#/'); },
   idea(b) { askAI(b.textContent); },
   'chat-drop'(b) { chat[b.dataset.at].cards[b.dataset.n].state = 'dropped'; paintChat(false); },
@@ -1215,8 +1287,14 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => {
   const i = e.target;
   if (i.dataset.part && draft?.parting) {
-    draft.parting.names[i.dataset.part] = i.value;
-    sheet.querySelectorAll('[data-act=friend]').forEach(b => b.setAttribute('aria-pressed', draft.parting.names.some(n => same(n, b.dataset.name))));
+    draft.parting.others[i.dataset.part].name = i.value;
+    sheet.querySelectorAll('[data-act=friend]').forEach(b => b.setAttribute('aria-pressed', draft.parting.others.some(o => same(o.name, b.dataset.name))));
+  }
+  if (i.dataset.share && draft?.parting) {
+    const { text, caret } = typeAmount(i.value, i.selectionStart), p = draft.parting;
+    i.value = text; i.setSelectionRange(caret, caret);
+    if (i.dataset.share === 'own') p.own = text; else p.others[i.dataset.share].share = text;
+    recount();
   }
   if (i.id === 'search') {
     query = i.value; painted = '';
@@ -1235,7 +1313,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#vi
 
 document.addEventListener('submit', async e => {
   e.preventDefault();
-  const form = e.target, error = form.querySelector('.error');
+  const form = e.target, error = form.querySelector(':scope > .error') || form.querySelector('.error');
   if (form.dataset.form === 'edit') return saveEdit(form);
   if (form.dataset.form === 'day') {
     const day = form.v.value;
@@ -1245,9 +1323,10 @@ document.addEventListener('submit', async e => {
   }
   if (form.dataset.form === 'chat') { const text = form.v.value.trim(); if (!text || thinking) return; form.v.value = ''; return askAI(text); }
   if (form.dataset.form === 'split') {
-    const { people, names, mine } = draft.parting;
+    const { split, error: wrong } = finishSplit(party(), totalNow());
+    if (wrong) { error.textContent = wrong; return error.scrollIntoView({ block: 'center' }); }
     delete draft.parting;
-    return answer({ people, mine, names: Array.from({ length: people - 1 }, (_, i) => (names[i] || '').trim()).filter(Boolean) });
+    return answer(split);
   }
   if (form.dataset.form === 'settle') return saveSettlement(form);
   if (form.dataset.form === 'budget') {
